@@ -82,7 +82,7 @@ function automatic bit kvips_crosses_4kb(
   if (burst == 2'b00) return 1'b0; // FIXED does not advance address
   if (burst == 2'b10) return 1'b0; // WRAP wraps within container, never crosses 4KB
   total   = kvips_total_bytes(len, size);
-  start_b = {1'b0, addr};  // zero-extend to avoid sign issues
+  start_b = 64'(addr);  // zero-extend (addr is unsigned)
   end_b   = (total == 0) ? start_b : (start_b + total - 1);
   return ((start_b >> 12) != (end_b >> 12));
 endfunction
@@ -94,7 +94,7 @@ function automatic bit kvips_wrap_addr_aligned(
 );
   // The spec requires a WRAP start address aligned to the size of each
   // transfer (the wrap boundary itself need not be aligned).
-  return (({1'b0, addr} % kvips_bytes_per_beat(size)) == 0);
+  return ((64'(addr) % kvips_bytes_per_beat(size)) == 0);
 endfunction
 
 // VALID/payload stability while stalled (VALID && !READY)
@@ -478,7 +478,9 @@ always_ff @(posedge aclk) begin
             kvips_axi4_fail(16, "WLAST before the final W beat");
           end
           ctx.beats_left--;
+          // verilator lint_off BLKSEQ
           kvips_wr_fifo[0] = ctx;
+          // verilator lint_on BLKSEQ
         end
         // The burst ends on WLAST or, if WLAST is missing, on its last
         // counted beat, so one fault does not cascade into later bursts.
@@ -539,7 +541,9 @@ always_ff @(posedge aclk) begin
         if (beats_left == 0) begin
           kvips_axi4_fail(19, "more R beats than ARLEN+1");
         end else begin
+          // verilator lint_off BLKSEQ
           kvips_rd_beats_q[rid][0] = beats_left - 1;
+          // verilator lint_on BLKSEQ
         end
         if (rlast || (beats_left == 1)) begin  // RLAST, or its last counted beat
           void'(kvips_rd_beats_q[rid].pop_front());
@@ -569,7 +573,8 @@ a_kvips_outs_r_limit: assert property (kvips_p_outs_r_limit)
 // A22: VALIDs are low while reset is held, and none rises before the first
 // rising edge with ARESETn high.  Synchronous logic needs one edge to see
 // reset, so the check starts with the second cycle of reset.
-bit kvips_axi4_in_reset_q = 1'b1;
+bit kvips_axi4_in_reset_q;
+initial kvips_axi4_in_reset_q = 1'b1;  // treat time 0 as in reset
 always @(posedge aclk) kvips_axi4_in_reset_q <= !areset_n;
 a_kvips_valid_low_in_reset: assert property (@(posedge aclk) disable iff (!kvips_axi4_assertions_on)
   kvips_axi4_in_reset_q |-> !(awvalid || wvalid || arvalid || bvalid || rvalid))

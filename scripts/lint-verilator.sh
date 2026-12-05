@@ -30,10 +30,12 @@ lint_top axi4_lint_top \
   -I"${ROOT}/common/sv" \
   -I"${ROOT}/axi4/sv/pkg" \
   -I"${ROOT}/axi4/sv/if" \
+  -I"${ROOT}/axi4/sv/assertions" \
   "${ROOT}/common/sv/lint/axi4_lint_top.sv"
 
 lint_top apb_lint_top \
   -I"${ROOT}/apb/sv/if" \
+  -I"${ROOT}/apb/sv/assertions" \
   "${ROOT}/common/sv/lint/apb_lint_top.sv"
 
 lint_top ahb_lint_top \

@@ -203,7 +203,7 @@
   );
     longint unsigned bytes;
     bytes = 64'd1 << size;
-    return (bytes <= (DATA_W / 8)) && ((longint'(addr) % bytes) == 0);
+    return (bytes <= 64'(DATA_W / 8)) && ((longint'(addr) % bytes) == 0);
   endfunction
 
   a_transfer_alignment_width: assert property (@(`AHB_CLK) disable iff (!HRESETn || !kvips_ahb_assert_en)
