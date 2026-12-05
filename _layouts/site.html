@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#071016">
+    <meta name="description" content="{{ page.description | default: site.description | escape }}">
+    <title>{{ page.title | default: site.title }}</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&family=Manrope:wght@500;600;700;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="{{ '/assets/css/site.css' | relative_url }}">
+    <link rel="icon" type="image/svg+xml" href="{{ '/assets/images/favicon.svg' | relative_url }}">
+    {% seo %}
+</head>
+<body>
+    <a class="skip-link" href="#main-content">Skip to content</a>
+    <header class="site-header" data-site-header>
+        <div class="nav-shell">
+            <a class="brand" href="{{ '/' | relative_url }}" aria-label="KVIPS home">
+                <svg class="brand-mark" viewBox="0 0 40 40" aria-hidden="true">
+                    <path d="M8 8h8v8H8zM24 8h8v8h-8zM8 24h8v8H8z"/>
+                    <path d="M20 12v8h8M12 20h8v8" fill="none" stroke="currentColor" stroke-width="3"/>
+                    <path d="M24 24h8v8h-8z" fill="currentColor"/>
+                </svg>
+                <span class="brand-name">KVIPS</span>
+                <span class="brand-tag">Open Verification IP</span>
+            </a>
+            <button class="nav-toggle" type="button" aria-expanded="false" aria-controls="primary-navigation">
+                <span class="sr-only">Toggle navigation</span>
+                <span></span><span></span>
+            </button>
+            <nav id="primary-navigation" class="primary-nav" aria-label="Primary navigation">
+                <a href="{{ '/vips/' | relative_url }}" {% if page.url == '/vips/' %}aria-current="page"{% endif %}>VIPs</a>
+                <a href="{{ '/docs/' | relative_url }}" {% if page.url contains '/docs/' %}aria-current="page"{% endif %}>Documentation</a>
+                <a href="{{ '/docs/getting-started/' | relative_url }}">Quick start</a>
+                <a class="nav-cta" href="https://github.com/kiranreddi/kvips" target="_blank" rel="noopener noreferrer">
+                    GitHub
+                    <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M5 3h8v8h-2V6.4l-7.3 7.3-1.4-1.4L9.6 5H5V3Z"/></svg>
+                </a>
+            </nav>
+        </div>
+    </header>
+
+    <main id="main-content" class="site-main">
+        {% if page.full_width %}
+            {{ content }}
+        {% else %}
+            <article class="doc-shell">{{ content }}</article>
+        {% endif %}
+    </main>
+
+    <footer class="site-footer">
+        <div class="footer-shell">
+            <div class="footer-lead">
+                <a class="brand brand--footer" href="{{ '/' | relative_url }}">
+                    <svg class="brand-mark" viewBox="0 0 40 40" aria-hidden="true">
+                        <path d="M8 8h8v8H8zM24 8h8v8h-8zM8 24h8v8H8z"/>
+                        <path d="M20 12v8h8M12 20h8v8" fill="none" stroke="currentColor" stroke-width="3"/>
+                        <path d="M24 24h8v8h-8z" fill="currentColor"/>
+                    </svg>
+                    <span class="brand-name">KVIPS</span>
+                </a>
+                <p>Vendor-neutral SystemVerilog UVM components for AMBA protocol verification.</p>
+                <span class="license-note">Open source under the MIT License.</span>
+            </div>
+            <div class="footer-group">
+                <h2>Product</h2>
+                <a href="{{ '/vips/' | relative_url }}">VIP catalog</a>
+                <a href="{{ '/docs/axi4-vip/' | relative_url }}">AXI4 VIP</a>
+                <a href="{{ '/docs/apb-vip/' | relative_url }}">APB VIP</a>
+                <a href="{{ '/docs/ahb-vip/' | relative_url }}">AHB VIP</a>
+            </div>
+            <div class="footer-group">
+                <h2>Resources</h2>
+                <a href="{{ '/docs/getting-started/' | relative_url }}">Getting started</a>
+                <a href="{{ '/docs/best-practices/' | relative_url }}">Best practices</a>
+                <a href="{{ '/docs/project-status/' | relative_url }}">Project status</a>
+                <a href="{{ '/docs/faq/' | relative_url }}">FAQ</a>
+            </div>
+            <div class="footer-group">
+                <h2>Community</h2>
+                <a href="https://github.com/kiranreddi/kvips">Repository</a>
+                <a href="https://github.com/kiranreddi/kvips/issues">Issues</a>
+                <a href="https://github.com/kiranreddi/kvips/discussions">Discussions</a>
+                <a href="https://github.com/kiranreddi/kvips/pulls">Pull requests</a>
+            </div>
+        </div>
+        <div class="footer-bottom">
+            <span>&copy; {{ 'now' | date: "%Y" }} KVIPS</span>
+            <span>Built in the open for verification engineers.</span>
+        </div>
+    </footer>
+    <script src="{{ '/assets/js/site.js' | relative_url }}"></script>
+</body>
+</html>

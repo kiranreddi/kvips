@@ -1,382 +1,253 @@
 ---
-layout: default
-title: KVIPS - Premium Verification IP Library
-description: Industry-grade SystemVerilog UVM Verification IP Library. Protocol VIPs tested with Siemens Questa, Synopsys VCS, Cadence Xcelium, and Verilator.
+layout: site
+title: KVIPS — Open SystemVerilog UVM Verification IP
+description: Open-source SystemVerilog UVM verification IP for AXI4, APB, and AHB, with Verilator CI regressions and commercial simulator run scripts.
+full_width: true
 ---
 
-<!-- Hero Section -->
 <section class="hero">
-    <div class="hero-content hero-content--wide">
-        <p class="hero-eyebrow">KVIPS — Verification IP Suite</p>
-        <h1 class="hero-title">Verification IP that ships silicon</h1>
-        <p class="hero-subtitle">Enterprise-grade SystemVerilog UVM VIPs with production-ready regressions, built-in checkers, and Verilator-compatible flows.</p>
-        <div class="hero-metrics">
-            <div class="hero-metric">
-                <span class="hero-metric-value">3</span>
-                <span class="hero-metric-label">Core VIPs</span>
-            </div>
-            <div class="hero-metric">
-                <span class="hero-metric-value">4</span>
-                <span class="hero-metric-label">EDA Tools</span>
-            </div>
-            <div class="hero-metric">
-                <span class="hero-metric-value">100%</span>
-                <span class="hero-metric-label">UVM Compliant</span>
-            </div>
-        </div>
-        <div class="hero-buttons">
-            <a href="{{ '/docs/getting-started' | relative_url }}" class="btn btn-primary">Get Started</a>
-            <a href="{{ '/vips/' | relative_url }}" class="btn btn-outline">VIP Catalog</a>
-            <a href="https://github.com/kiranreddi/kvips" class="btn btn-secondary" target="_blank" rel="noopener">View on GitHub</a>
-        </div>
+  <div class="shell hero-grid">
+    <div class="hero-copy">
+      <p class="eyebrow">SystemVerilog UVM · MIT licensed</p>
+      <h1>Verification IP, <span>engineered in the open.</span></h1>
+      <p>Reusable AXI4, APB, and AHB components with active and passive agents, protocol assertions, scoreboards, functional coverage, and example regressions.</p>
+      <div class="hero-actions">
+        <a class="btn btn-primary" href="{{ '/docs/getting-started/' | relative_url }}">Run the quick start</a>
+        <a class="btn btn-outline" href="{{ '/vips/' | relative_url }}">Explore the VIPs</a>
+      </div>
+      <div class="hero-note">Verilator regressions run in GitHub Actions on every change</div>
     </div>
+
+    <div class="signal-panel" aria-label="Protocol activity illustration">
+      <div class="signal-toolbar">
+        <span>kvips / protocol monitor</span>
+        <span class="signal-live">CI active</span>
+      </div>
+      <div class="signal-body">
+        <div class="signal-row">
+          <span>AXI4</span>
+          <svg class="wave" viewBox="0 0 260 34" preserveAspectRatio="none" aria-hidden="true"><path d="M0 24h28V8h31v16h34V8h26v16h42V8h30v16h34V8h35"/></svg>
+          <span class="signal-status">PASS</span>
+        </div>
+        <div class="signal-row">
+          <span>APB4</span>
+          <svg class="wave" viewBox="0 0 260 34" preserveAspectRatio="none" aria-hidden="true"><path d="M0 24h42V8h52v16h38V8h58v16h28V8h42"/></svg>
+          <span class="signal-status">PASS</span>
+        </div>
+        <div class="signal-row">
+          <span>AHB</span>
+          <svg class="wave" viewBox="0 0 260 34" preserveAspectRatio="none" aria-hidden="true"><path d="M0 24h21V8h23v16h51V8h19v16h25V8h61v16h20V8h40"/></svg>
+          <span class="signal-status">PASS</span>
+        </div>
+      </div>
+    </div>
+  </div>
 </section>
 
-<!-- Tool Support Badges -->
-<section class="section-padding bg-secondary">
-    <div class="container text-center">
-        <h3 class="section-subtitle">Validated on Leading EDA Tools</h3>
-        <div class="badge-container">
-            <span class="badge badge-primary">Siemens Questa 2025.3_2</span>
-            <span class="badge badge-info">Synopsys VCS 2025.06_1</span>
-            <span class="badge badge-success">Cadence Xcelium 25.03.007</span>
-            <span class="badge badge-dark">Verilator 5.x</span>
-        </div>
+<section class="proof-strip" aria-label="Project facts">
+  <div class="shell proof-grid">
+    <div class="proof-item">
+      <span class="proof-kicker">Current maturity</span>
+      <strong class="proof-value">Example-tested · v0.1</strong>
     </div>
+    <div class="proof-item">
+      <span class="proof-kicker">Protocol families</span>
+      <strong class="proof-value">3 AMBA VIPs</strong>
+    </div>
+    <div class="proof-item">
+      <span class="proof-kicker">Automated validation</span>
+      <strong class="proof-value">Verilator CI</strong>
+    </div>
+    <div class="proof-item">
+      <span class="proof-kicker">License</span>
+      <strong class="proof-value">MIT open source</strong>
+    </div>
+  </div>
 </section>
 
-<!-- Features Section -->
-<section class="section-padding">
-    <div class="container">
-        <h2 class="section-title">Why Choose KVIPS?</h2>
-        <div class="feature-grid">
-            <div class="feature-item">
-                <div class="feature-icon">⚡</div>
-                <h3 class="feature-title">Production Ready</h3>
-                <p class="feature-description">Extensively tested and validated against industry-leading EDA simulators. Each VIP includes comprehensive regression suites.</p>
-            </div>
-            <div class="feature-item">
-                <div class="feature-icon">🎯</div>
-                <h3 class="feature-title">UVM Compliant</h3>
-                <p class="feature-description">Built on Accellera UVM 1.1d/1.2 standards with IEEE 1800 SystemVerilog. Seamlessly integrates with your existing testbenches.</p>
-            </div>
-            <div class="feature-item">
-                <div class="feature-icon">🔧</div>
-                <h3 class="feature-title">Highly Configurable</h3>
-                <p class="feature-description">Extensive configuration knobs for delay modeling, error injection, outstanding transactions, and protocol-specific features.</p>
-            </div>
-            <div class="feature-item">
-                <div class="feature-icon">📊</div>
-                <h3 class="feature-title">Built-in Checkers</h3>
-                <p class="feature-description">SystemVerilog Assertions (SVA) for protocol compliance, plus optional scoreboards for data integrity verification.</p>
-            </div>
-            <div class="feature-item">
-                <div class="feature-icon">📚</div>
-                <h3 class="feature-title">Comprehensive Docs</h3>
-                <p class="feature-description">Detailed user guides, API references, integration guides, and working examples for rapid deployment.</p>
-            </div>
-            <div class="feature-item">
-                <div class="feature-icon">🔓</div>
-                <h3 class="feature-title">Vendor Neutral</h3>
-                <p class="feature-description">No vendor lock-in. Pure SystemVerilog implementation works across Questa, VCS, Xcelium, and Verilator without modification.</p>
-            </div>
-        </div>
+<section class="section section--white">
+  <div class="shell">
+    <div class="section-heading">
+      <p class="eyebrow">Verification building blocks</p>
+      <h2>Everything needed to drive, observe, and check the bus.</h2>
+      <p>KVIPS packages the recurring verification work around each protocol into configurable UVM components that can be adapted to your environment.</p>
     </div>
+    <div class="feature-grid">
+      <article class="feature-item">
+        <span class="feature-number">01 / STIMULUS</span>
+        <h3>Configurable agents</h3>
+        <p>Master and slave roles, active or passive operation, constrained-random sequences, timing controls, and protocol-specific knobs.</p>
+      </article>
+      <article class="feature-item">
+        <span class="feature-number">02 / CHECKING</span>
+        <h3>Protocol-aware checks</h3>
+        <p>Interface-bound SVA checkers plus transaction-level scoreboards for handshake, burst, response, and data-integrity behavior.</p>
+      </article>
+      <article class="feature-item">
+        <span class="feature-number">03 / OBSERVABILITY</span>
+        <h3>Debug without guesswork</h3>
+        <p>Passive monitors, optional transaction recording, trace controls, coverage models, and lightweight statistics where implemented.</p>
+      </article>
+      <article class="feature-item">
+        <span class="feature-number">04 / PORTABILITY</span>
+        <h3>Vendor-neutral flows</h3>
+        <p>Open SystemVerilog source, Verilator-tested examples, and run scripts for Questa, VCS, and Xcelium to validate in your own toolchain.</p>
+      </article>
+    </div>
+  </div>
 </section>
 
-<!-- Available VIPs -->
-<section class="section-padding bg-secondary">
-    <div class="container">
-        <h2 class="section-title">Available Verification IPs</h2>
-        
-        <div class="vip-grid">
-            <!-- AXI4 VIP Card -->
-            <div class="vip-card">
-                <div class="vip-card-header">
-                    <div class="vip-icon">🔌</div>
-                    <div>
-                        <h3 class="vip-title">AXI4 Full</h3>
-                        <div class="badge-group">
-                            <span class="badge badge-success">DUT validated</span>
-                            <span class="badge badge-gray">v0.1</span>
-                        </div>
-                    </div>
-                </div>
-                <div class="vip-card-body">
-                    <p class="vip-description"><strong>AMBA AXI4 Full Protocol VIP</strong></p>
-                    <ul class="vip-features">
-                        <li>Master & Slave agents with configurable memory model</li>
-                        <li>INCR/FIXED/WRAP bursts (up to 256 beats)</li>
-                        <li>Exclusive access support with reservation tracking</li>
-                        <li>Multiple outstanding transactions (pipelined mode)</li>
-                        <li>Configurable delays, backpressure, error injection</li>
-                        <li>Comprehensive SVA protocol checkers</li>
-                        <li>Built-in scoreboard for data verification</li>
-                        <li>11-test executable RTL-DUT integration flow</li>
-                    </ul>
-                    <div class="vip-actions">
-                        <a href="{{ '/vips/axi4/' | relative_url }}" class="btn btn-primary btn-sm">Documentation</a>
-                        <a href="{{ '/docs/getting-started' | relative_url }}" class="btn btn-secondary btn-sm">Quick Start</a>
-                    </div>
-                </div>
-            </div>
-
-            <!-- APB VIP Card -->
-            <div class="vip-card">
-                <div class="vip-card-header">
-                    <div class="vip-icon">📡</div>
-                    <div>
-                        <h3 class="vip-title">APB (APB3/APB4)</h3>
-                        <div class="badge-group">
-                            <span class="badge badge-success">DUT validated</span>
-                            <span class="badge badge-gray">v0.1</span>
-                        </div>
-                    </div>
-                </div>
-                <div class="vip-card-body">
-                    <p class="vip-description"><strong>AMBA APB3/APB4 Protocol VIP</strong></p>
-                    <ul class="vip-features">
-                        <li>Master & Slave agents for register access</li>
-                        <li>Single-image APB3/APB4 with runtime switch</li>
-                        <li>Configurable wait states (PREADY control)</li>
-                        <li>PPROT & PSTRB support (APB4)</li>
-                        <li>Error injection (PSLVERR)</li>
-                        <li>Byte-lane selective writes (APB4)</li>
-                        <li>Protocol assertions & scoreboard</li>
-                        <li>8-test executable APB4 RTL-DUT integration flow</li>
-                    </ul>
-                    <div class="vip-actions">
-                        <a href="{{ '/docs/apb-vip' | relative_url }}" class="btn btn-primary btn-sm">Documentation</a>
-                        <a href="{{ '/docs/getting-started' | relative_url }}" class="btn btn-secondary btn-sm">Quick Start</a>
-                    </div>
-                </div>
-            </div>
-
-            <!-- AHB VIP Card -->
-            <div class="vip-card">
-                <div class="vip-card-header">
-                    <div class="vip-icon">🔗</div>
-                    <div>
-                        <h3 class="vip-title">AHB (AHB-Lite/Full)</h3>
-                        <div class="badge-group">
-                            <span class="badge badge-success">Stable</span>
-                            <span class="badge badge-gray">v1.0</span>
-                        </div>
-                    </div>
-                </div>
-                <div class="vip-card-body">
-                    <p class="vip-description"><strong>AMBA AHB-Lite/Full Protocol VIP</strong></p>
-                    <ul class="vip-features">
-                        <li>Master & Slave agents with burst support</li>
-                        <li>Runtime AHB-Lite/Full mode selection</li>
-                        <li>INCR/WRAP bursts with stall handling</li>
-                        <li>Variable HSIZE (byte to dword)</li>
-                        <li>Error injection (OKAY/ERROR responses)</li>
-                        <li>Configurable wait states</li>
-                        <li>Comprehensive assertions & coverage</li>
-                    </ul>
-                    <div class="vip-actions">
-                        <a href="{{ '/docs/ahb-vip' | relative_url }}" class="btn btn-primary btn-sm">Documentation</a>
-                        <a href="{{ '/docs/getting-started' | relative_url }}" class="btn btn-secondary btn-sm">Quick Start</a>
-                    </div>
-                </div>
-            </div>
-
-            <!-- Placeholder for Future VIPs -->
-            <div class="vip-card vip-card-coming-soon">
-                <div class="vip-card-header">
-                    <div class="vip-icon vip-icon-disabled">🚧</div>
-                    <div>
-                        <h3 class="vip-title">More VIPs Coming Soon</h3>
-                        <span class="badge badge-warning">In Development</span>
-                    </div>
-                </div>
-                <div class="vip-card-body">
-                    <p class="vip-description"><strong>Roadmap:</strong></p>
-                    <ul class="vip-features">
-                        <li>AXI-Lite (Q2 2026)</li>
-                        <li>AXI-Stream (Q3 2026)</li>
-                        <li>PCIe Gen3/4/5 (Q4 2026)</li>
-                        <li>USB 2.0/3.0 (2027)</li>
-                        <li>I2C, SPI, UART (Q3-Q4 2026)</li>
-                    </ul>
-                    <p class="contribution-note">
-                        Contributions welcome! Check our <a href="https://github.com/kiranreddi/kvips/blob/main/CONTRIBUTING.md" target="_blank" rel="noopener">contribution guidelines</a>.
-                    </p>
-                </div>
-            </div>
-        </div>
+<section class="section section--muted">
+  <div class="shell">
+    <div class="section-heading section-heading--row">
+      <div>
+        <p class="eyebrow">Available VIPs</p>
+        <h2>Three protocols. One consistent UVM architecture.</h2>
+      </div>
+      <a class="text-link" href="{{ '/vips/' | relative_url }}">Compare all features</a>
     </div>
+
+    <div class="product-grid">
+      <article class="product-card product-card--axi">
+        <div class="product-header"><span class="protocol-mark">AXI</span><span class="status">DUT validated</span></div>
+        <h3>AXI4 Full</h3>
+        <p class="product-subtitle">High-throughput memory-mapped verification with independent channel behavior.</p>
+        <ul class="feature-list">
+          <li>INCR, FIXED, and WRAP bursts</li>
+          <li>Pipelined outstanding transactions</li>
+          <li>Exclusive access reservation model</li>
+          <li>Error injection and backpressure</li>
+          <li>11-test executable RTL-DUT integration flow</li>
+        </ul>
+        <div class="product-footer">
+          <span class="version">v0.1 · AXI4</span>
+          <a class="text-link" href="{{ '/vips/axi4/' | relative_url }}">View AXI4</a>
+        </div>
+      </article>
+
+      <article class="product-card product-card--apb">
+        <div class="product-header"><span class="protocol-mark">APB</span><span class="status">DUT validated</span></div>
+        <h3>APB3 / APB4</h3>
+        <p class="product-subtitle">Focused peripheral-bus verification for register and low-bandwidth interfaces.</p>
+        <ul class="feature-list">
+          <li>Runtime APB3 or APB4 selection</li>
+          <li>PSTRB and PPROT support</li>
+          <li>Wait-state and PSLVERR injection</li>
+          <li>PSTRB-aware memory writes</li>
+          <li>8-test executable APB4 RTL-DUT integration flow</li>
+        </ul>
+        <div class="product-footer">
+          <span class="version">v0.1 · APB3/4</span>
+          <a class="text-link" href="{{ '/docs/apb-vip/' | relative_url }}">View APB</a>
+        </div>
+      </article>
+
+      <article class="product-card product-card--ahb">
+        <div class="product-header"><span class="protocol-mark">AHB</span><span class="status status--partial">AHB Full partial</span></div>
+        <h3>AHB-Lite</h3>
+        <p class="product-subtitle">Burst-capable AHB verification centered on single-master AHB-Lite operation.</p>
+        <ul class="feature-list">
+          <li>INCR and WRAP burst families</li>
+          <li>Variable transfer sizes</li>
+          <li>Configurable stalls and errors</li>
+          <li>Optional AHB Full signals</li>
+        </ul>
+        <div class="product-footer">
+          <span class="version">v0.1 · AHB-Lite</span>
+          <a class="text-link" href="{{ '/docs/ahb-vip/' | relative_url }}">View AHB</a>
+        </div>
+      </article>
+    </div>
+  </div>
 </section>
 
-<!-- Technical Highlights -->
-<section class="section-padding">
-    <div class="container">
-        <h2 class="section-title">Technical Highlights</h2>
-        
-        <div class="highlight-grid">
-            <div class="highlight-card">
-                <h4 class="highlight-title">🎮 Flexible Sequencing</h4>
-                <p class="highlight-intro">Rich library of pre-built sequences including:</p>
-                <ul class="highlight-list">
-                    <li>Basic directed sequences</li>
-                    <li>Constrained random sequences</li>
-                    <li>Stress & corner-case sequences</li>
-                    <li>Protocol-specific sequences</li>
-                </ul>
-            </div>
-
-            <div class="highlight-card">
-                <h4 class="highlight-title">🔍 Debug & Observability</h4>
-                <p class="highlight-intro">Comprehensive debug capabilities:</p>
-                <ul class="highlight-list">
-                    <li>Transaction-level tracing</li>
-                    <li>UVM transaction recording</li>
-                    <li>Performance statistics</li>
-                    <li>Runtime assertion control</li>
-                </ul>
-            </div>
-
-            <div class="highlight-card">
-                <h4 class="highlight-title">⚙️ Coverage Driven</h4>
-                <p class="highlight-intro">Built-in functional coverage:</p>
-                <ul class="highlight-list">
-                    <li>Protocol feature coverage</li>
-                    <li>Cross-coverage matrices</li>
-                    <li>Transition coverage</li>
-                    <li>Corner case tracking</li>
-                </ul>
-            </div>
+<section class="section section--dark">
+  <div class="shell architecture-grid">
+    <div class="architecture-copy">
+      <p class="eyebrow">Consistent architecture</p>
+      <h2>A familiar shape across every VIP.</h2>
+      <p>Each environment uses the same core pattern, so teams can move between protocols without relearning the integration model.</p>
+      <div class="architecture-points">
+        <div class="architecture-point">
+          <span>01</span>
+          <div><strong>Configure</strong><p>Choose role, activity, timing, checking, and protocol options.</p></div>
         </div>
+        <div class="architecture-point">
+          <span>02</span>
+          <div><strong>Connect</strong><p>Bind the parameterized interface and publish monitor transactions.</p></div>
+        </div>
+        <div class="architecture-point">
+          <span>03</span>
+          <div><strong>Verify</strong><p>Run directed or random sequences and inspect assertions and scoreboards.</p></div>
+        </div>
+      </div>
     </div>
+    <div class="architecture-diagram" aria-label="UVM architecture diagram">
+      <div class="diagram-label">UVM agent</div>
+      <div class="agent-row">
+        <div class="agent-node">Sequencer<span>sequence items</span></div>
+        <div class="agent-node">Driver<span>signal activity</span></div>
+        <div class="agent-node">Monitor<span>transactions</span></div>
+      </div>
+      <div class="diagram-rail"></div>
+      <div class="core-node">Parameterized protocol interface<span>AXI4 · APB · AHB</span></div>
+      <div class="diagram-rail"></div>
+      <div class="agent-row">
+        <div class="agent-node">Assertions<span>protocol rules</span></div>
+        <div class="agent-node">Scoreboard<span>data integrity</span></div>
+        <div class="agent-node">Coverage<span>feature space</span></div>
+      </div>
+    </div>
+  </div>
 </section>
 
-<!-- Quick Start Example -->
-<section class="section-padding bg-secondary">
-    <div class="container">
-        <h2 class="section-title">Quick Start Example</h2>
-        <p class="section-subtitle">Get up and running in minutes with KVIPS</p>
+<section class="section section--white">
+  <div class="shell validation-grid">
+    <div class="validation-card">
+      <span class="status">Evidence first</span>
+      <h3>Clear validation boundaries</h3>
+      <p>KVIPS distinguishes automated CI evidence from simulator scripts supplied for local use. That makes adoption decisions easier and avoids unsupported compatibility claims.</p>
+      <a class="text-link" href="{{ '/docs/project-status/' | relative_url }}" style="color: var(--acid);">Read project status</a>
+    </div>
+    <div class="tool-list" aria-label="Simulator support matrix">
+      <div class="tool-row"><strong>Verilator 5.x</strong><span class="tool-state tool-state--ci">CI regressions</span><span>Back-to-back and DUT examples run in GitHub Actions.</span></div>
+      <div class="tool-row"><strong>Siemens Questa</strong><span class="tool-state">Run scripts</span><span>Compile, simulation, regression, and optional FSDB flows are included.</span></div>
+      <div class="tool-row"><strong>Synopsys VCS</strong><span class="tool-state">Run scripts</span><span>Per-protocol example and regression entry points are included.</span></div>
+      <div class="tool-row"><strong>Cadence Xcelium</strong><span class="tool-state">Run scripts</span><span>Per-protocol example and regression entry points are included.</span></div>
+    </div>
+  </div>
+</section>
 
-        <div class="code-tabs">
-            <div class="tab-buttons">
-                <button class="tab-button active" data-tab="questa">Questa</button>
-                <button class="tab-button" data-tab="vcs">VCS</button>
-                <button class="tab-button" data-tab="xcelium">Xcelium</button>
-            </div>
-
-            <div class="tab-content active" data-tab="questa">
-                <div class="code-block">
-                    <pre><code class="language-bash"># Clone the repository
-git clone https://github.com/kiranreddi/kvips.git
+<section class="section section--muted">
+  <div class="shell validation-grid">
+    <div class="section-heading">
+      <p class="eyebrow">Fast path</p>
+      <h2>One command to your first regression.</h2>
+      <p>Clone the repository and use the top-level Make targets for a smoke test or the complete Verilator example suites.</p>
+    </div>
+    <div class="code-window">
+      <div class="code-window-header"><span>terminal</span><span>bash</span></div>
+      <pre><code>git clone https://github.com/kiranreddi/kvips.git
 cd kvips
 
-# Run AXI4 example on Questa
-cd axi4/examples/uvm_back2back/sim
-./run_questa.sh +UVM_TESTNAME=axi4_b2b_test
+# One smoke test per protocol
+make test-smoke
 
-# Run full regression
-module load lsf
-cd ../../..
-make -C kvips/axi4/examples regress-questa USE_LSF=1</code></pre>
-                </div>
-            </div>
-
-            <div class="tab-content" data-tab="vcs">
-                <div class="code-block">
-                    <pre><code class="language-bash"># Clone the repository
-git clone https://github.com/kiranreddi/kvips.git
-cd kvips
-
-# Run AXI4 example on VCS
-cd axi4/examples/uvm_back2back/sim
-./run_vcs.sh +UVM_TESTNAME=axi4_b2b_test</code></pre>
-                </div>
-            </div>
-
-            <div class="tab-content" data-tab="xcelium">
-                <div class="code-block">
-                    <pre><code class="language-bash"># Clone the repository
-git clone https://github.com/kiranreddi/kvips.git
-cd kvips
-
-# Run AXI4 example on Xcelium
-cd axi4/examples/uvm_back2back/sim
-./run_xcelium.sh +UVM_TESTNAME=axi4_b2b_test</code></pre>
-                </div>
-            </div>
-        </div>
+# Full back-to-back Verilator regressions
+make test-verilator</code></pre>
     </div>
+  </div>
 </section>
 
-<!-- Integration Example -->
-<section class="section-padding">
-    <div class="container-narrow">
-        <h2 class="section-title">Simple Integration</h2>
-
-        <div class="code-block">
-            <pre><code class="language-systemverilog">// Instantiate AXI4 interface
-axi4_if #(
-    .ADDR_W(32),
-    .DATA_W(64),
-    .ID_W(4)
-) axi_if (
-    .aclk(clk),
-    .areset_n(rst_n)
-);
-
-// Configure and create agents
-axi4_env_cfg cfg = new("cfg");
-axi4_agent_cfg mst_cfg = new("mst_cfg");
-mst_cfg.is_master = 1;
-mst_cfg.vif = axi_if;
-cfg.agent_cfgs.push_back(mst_cfg);
-
-// Create environment
-axi4_env env = axi4_env::type_id::create("env", this);
-uvm_config_db#(axi4_env_cfg)::set(this, "env", "cfg", cfg);
-
-// Start sequences
-axi4_basic_write_seq seq = new("seq");
-seq.start(env.get_master_sequencer(0));</code></pre>
-        </div>
+<section class="section">
+  <div class="shell">
+    <div class="cta-panel">
+      <div>
+        <p class="eyebrow" style="color: #4c6716;">Start verifying</p>
+        <h2>Inspect the source. Run the examples. Adapt the VIP.</h2>
+        <p>KVIPS is open from the protocol interface through the UVM environment, so every design decision is reviewable.</p>
+      </div>
+      <a class="btn" href="{{ '/docs/getting-started/' | relative_url }}">Open quick start</a>
     </div>
-</section>
-
-<!-- Statistics -->
-<section class="section-padding bg-secondary">
-    <div class="container text-center">
-        <h2 class="section-title">By the Numbers</h2>
-        <div class="stats-grid">
-            <div class="stat-item">
-                <div class="stat-number stat-primary">3</div>
-                <div class="stat-label">Protocol VIPs</div>
-            </div>
-            <div class="stat-item">
-                <div class="stat-number stat-secondary">4</div>
-                <div class="stat-label">EDA Tools</div>
-            </div>
-            <div class="stat-item">
-                <div class="stat-number stat-accent">100%</div>
-                <div class="stat-label">UVM Compliant</div>
-            </div>
-            <div class="stat-item">
-                <div class="stat-number stat-info">∞</div>
-                <div class="stat-label">No Vendor Lock-in</div>
-            </div>
-        </div>
-    </div>
-</section>
-
-<!-- Call to Action -->
-<section class="section-padding">
-    <div class="container">
-        <div class="cta-box cta-box--premium">
-            <h2 class="cta-title">Launch your verification stack in minutes</h2>
-            <p class="cta-subtitle">Curated quick starts, clean APIs, and battle-hardened regressions — ready for production.</p>
-            <div class="cta-buttons">
-                <a href="{{ '/docs/getting-started' | relative_url }}" class="btn btn-primary btn-lg">Get Started Now</a>
-                <a href="{{ '/vips/' | relative_url }}" class="btn btn-outline btn-lg">Explore Documentation</a>
-            </div>
-        </div>
-    </div>
+  </div>
 </section>
