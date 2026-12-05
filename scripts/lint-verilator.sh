@@ -46,4 +46,9 @@ lint_top axi4_lite_lint_top \
   -I"${ROOT}/axi4_lite/sv/assertions" \
   "${ROOT}/common/sv/lint/axi4_lite_lint_top.sv"
 
-echo "Verilator lint passed for AXI4, APB, AHB, and AXI4-Lite portable subsets."
+lint_top axi4_stream_lint_top \
+  -I"${ROOT}/axi4_stream/sv/if" \
+  -I"${ROOT}/axi4_stream/sv/assertions" \
+  "${ROOT}/common/sv/lint/axi4_stream_lint_top.sv"
+
+echo "Verilator lint passed for AXI4, APB, AHB, AXI4-Lite and AXI4-Stream portable subsets."

@@ -1,0 +1,12 @@
++incdir+common/sv
++incdir+axi4_stream/sv/uvm
++incdir+axi4_stream/sv/assertions
++incdir+axi4_stream/sv/if
++incdir+axi4_stream/examples/uvm_tb
+axi4_stream/sv/if/axi4_stream_if.sv
+axi4_stream/sv/pkg/axi4_stream_types_pkg.sv
+common/sv/cov/kvips_cov_pkg.sv
+axi4_stream/sv/pkg/axi4_stream_uvm_pkg.sv
+axi4_stream/examples/uvm_tb/tb_pkg.sv
+axi4_stream/examples/rtl/axi4_stream_fifo.sv
+axi4_stream/examples/uvm_tb/top_dut.sv
