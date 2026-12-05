@@ -63,7 +63,11 @@ class axi4_master_driver #(
 `define AXI4_M_EVT vif.m_cb
 `endif
 
+  typedef axi4_master_driver#(ADDR_W, DATA_W, ID_W, USER_W) this_t;
+  typedef axi4_master_cb#(ADDR_W, DATA_W, ID_W, USER_W) cb_t;
+
   `uvm_component_param_utils(axi4_master_driver#(ADDR_W, DATA_W, ID_W, USER_W))
+  `uvm_register_cb(this_t, cb_t)
 
   function new(string name, uvm_component parent);
     super.new(name, parent);
@@ -127,8 +131,10 @@ class axi4_master_driver #(
         tr.reset_aborted = 1'b0;
         if (vif.areset_n !== 1'b1) wait_reset_release();
         if (cfg.trace_enable) `uvm_info(RID, {"DRV got item:\n", tr.sprint()}, UVM_MEDIUM)
+        `uvm_do_callbacks(this_t, cb_t, pre_send(this, tr))
         if (tr.is_write) drive_write(tr);
         else            drive_read(tr);
+        `uvm_do_callbacks(this_t, cb_t, post_send(this, tr))
         seq_item_port.item_done();
 
         if (cfg.inter_txn_gap_max != 0) begin
@@ -369,6 +375,8 @@ class axi4_master_driver #(
         ctx.tr = new("req_tr");
         ctx.tr.copy(req);
         ctx.tr.allocate_payload();
+        `uvm_do_callbacks(this_t, cb_t, pre_send(this, ctx.tr))
+        ctx.tr.allocate_payload();
         ctx.beats    = ctx.tr.num_beats();
         ctx.beat_idx = 0;
         ctx.issue_seq = next_issue_seq++;
@@ -577,6 +585,7 @@ class axi4_master_driver #(
       if (wr_wait_b.exists(vif.bid) && (wr_wait_b[vif.bid].size() != 0)) begin
         ctx = wr_wait_b[vif.bid].pop_front();
         ctx.tr.bresp = axi4_resp_e'(vif.bresp);
+        `uvm_do_callbacks(this_t, cb_t, post_send(this, ctx.tr))
 
         begin
           item_t rsp;
@@ -737,6 +746,7 @@ class axi4_master_driver #(
 
         if (vif.rlast) begin
           ctx = rd_wait_r[vif.rid].pop_front();
+          `uvm_do_callbacks(this_t, cb_t, post_send(this, ctx.tr))
           begin
             item_t rsp;
             rsp = new("rd_rsp");

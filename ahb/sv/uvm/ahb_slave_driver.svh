@@ -73,7 +73,30 @@ class ahb_slave_driver #(
     return 1'b1;
   endfunction
 
+  typedef ahb_slave_driver#(ADDR_W, DATA_W, HRESP_W, HAS_HMASTLOCK) this_t;
+  typedef ahb_slave_cb#(ADDR_W, DATA_W, HRESP_W) cb_t;
+
   `uvm_component_param_utils(ahb_slave_driver#(ADDR_W, DATA_W, HRESP_W, HAS_HMASTLOCK))
+  `uvm_register_cb(this_t, cb_t)
+
+  // Let callbacks change the response and wait states of an accepted beat.
+  function void call_beat_cbs(ref ctrl_t c, ref int unsigned stall);
+    uvm_callback_iter#(this_t, cb_t) it = new(this);
+    ahb_item#(ADDR_W, DATA_W, HRESP_W) t;
+    ahb_resp_e r;
+    int unsigned w;
+    if (it.first() == null) return;
+    t = ahb_item#(ADDR_W, DATA_W, HRESP_W)::type_id::create("ahb_slv_beat");
+    t.write = c.write; t.addr = c.addr; t.size = c.size; t.burst = c.burst;
+    t.prot = c.prot; t.nonsec = c.nonsec; t.lock = c.lock; t.len = 1;
+    t.post_randomize();
+    r = c.resp_kind;
+    w = stall;
+    `uvm_do_callbacks(this_t, cb_t, beat_seen(this, t, r, w))
+    if ((cfg.mode == AHB_MODE_LITE) && (r inside {AHB_RESP_RETRY, AHB_RESP_SPLIT})) r = AHB_RESP_ERROR;
+    c.resp_kind = r;
+    stall = w;
+  endfunction
 
   function new(string name, uvm_component parent);
     super.new(name, parent);
@@ -275,6 +298,7 @@ class ahb_slave_driver #(
         if (cfg.allow_wait_states) begin
           stall_rem = (cfg.max_wait >= cfg.min_wait) ? $urandom_range(cfg.min_wait, cfg.max_wait) : cfg.min_wait;
         end
+        call_beat_cbs(ctrl_data, stall_rem);
         if (stall_rem != 0) begin
           vif.HREADYOUT <= 1'b0;
           vif.HRESP     <= resp_okay();

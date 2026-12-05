@@ -7,6 +7,7 @@ This directory provides an AMBA AHB VIP supporting both AHB-Lite and AHB Full in
 - Passive monitor with functional coverage and optional transaction recording
 - Interface-bound protocol assertions H1-H14 (SVA), run on Verilator too, each with a negative test; see [`docs/assertions.md`](docs/assertions.md) and [`docs/vplan.yaml`](docs/vplan.yaml)
 - Portable functional coverage (`kvips_cov_model`), closed at 100% by `ahb_coverage_test`
+- Callback hooks: `ahb_master_cb` (`pre_send`, `post_send`), `ahb_slave_cb` (`beat_seen` sets the response and wait states of each beat), `ahb_monitor_cb` (`observed`); exercised by `ahb_callback_test`
 - Example UVM back-to-back and RTL-DUT testbenches with simulator scripts for Questa/VCS/Xcelium
 
 ### Protocol mode switch (AHB-Lite vs AHB Full)

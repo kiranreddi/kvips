@@ -188,7 +188,11 @@ class axi4_monitor #(
   endgroup
 `endif
 
+  typedef axi4_monitor#(ADDR_W, DATA_W, ID_W, USER_W) this_t;
+  typedef axi4_monitor_cb#(ADDR_W, DATA_W, ID_W, USER_W) cb_t;
+
   `uvm_component_param_utils(axi4_monitor#(ADDR_W, DATA_W, ID_W, USER_W))
+  `uvm_register_cb(this_t, cb_t)
 
   function new(string name, uvm_component parent);
     super.new(name, parent);
@@ -545,6 +549,7 @@ class axi4_monitor #(
           end
 `endif
           maybe_record(trb, "axi4_write");
+          `uvm_do_callbacks(this_t, cb_t, observed(this, trb))
           ap.write(trb);
           if (cfg.trace_enable) `uvm_info(RID, {"MON write:\n", trb.sprint()}, UVM_LOW)
         end else begin
@@ -643,6 +648,7 @@ class axi4_monitor #(
               st.tr.qos, st.tr.prot, st.tr.cache, st.tr.region, spop, is_narrow);
           end
 `endif
+          `uvm_do_callbacks(this_t, cb_t, observed(this, st.tr))
           ap.write(st.tr);
           if (cfg.trace_enable) `uvm_info(RID, {"MON read:\n", st.tr.sprint()}, UVM_LOW)
         end

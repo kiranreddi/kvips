@@ -246,3 +246,7 @@ features:
     title: Coverage closure at 100% on the back-to-back bench
     coverage: []
     tests: [axi4_b2b_coverage_test]
+
+  - id: F10
+    title: Callback hooks on master, slave and monitor
+    tests: [axi4_b2b_callback_test, axi4_b2b_callback_pipelined_test]

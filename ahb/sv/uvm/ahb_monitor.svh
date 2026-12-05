@@ -119,7 +119,11 @@ class ahb_monitor #(
   endgroup
 `endif
 
+  typedef ahb_monitor#(ADDR_W, DATA_W, HRESP_W, HAS_HMASTLOCK) this_t;
+  typedef ahb_monitor_cb#(ADDR_W, DATA_W, HRESP_W) cb_t;
+
   `uvm_component_param_utils(ahb_monitor#(ADDR_W, DATA_W, HRESP_W, HAS_HMASTLOCK))
+  `uvm_register_cb(this_t, cb_t)
 
   function new(string name, uvm_component parent);
     super.new(name, parent);
@@ -290,6 +294,7 @@ class ahb_monitor #(
         t.resp[0]        = `AHB_MON_CB.HRESP;
         if (ctrl_data.write) t.wdata[0] = `AHB_MON_CB.HWDATA;
         else                 t.rdata[0] = `AHB_MON_CB.HRDATA;
+        `uvm_do_callbacks(this_t, cb_t, observed(this, t))
         ap.write(t);
 
         if (cfg.coverage_enable) begin

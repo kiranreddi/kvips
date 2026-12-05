@@ -163,3 +163,7 @@ features:
     title: Coverage closure at 100% on the back-to-back bench
     coverage: []
     tests: [ahb_coverage_test]
+
+  - id: F8
+    title: Callback hooks on master, slave and monitor
+    tests: [ahb_callback_test]

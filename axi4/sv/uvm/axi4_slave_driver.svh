@@ -184,7 +184,26 @@ class axi4_slave_driver #(
 
   excl_res_t excl_by_id[logic [ID_W-1:0]];
 
+  typedef axi4_slave_driver#(ADDR_W, DATA_W, ID_W, USER_W) this_t;
+  typedef axi4_slave_cb#(ADDR_W, DATA_W, ID_W, USER_W) cb_t;
+
   `uvm_component_param_utils(axi4_slave_driver#(ADDR_W, DATA_W, ID_W, USER_W))
+  `uvm_register_cb(this_t, cb_t)
+
+  // Let callbacks change the response of an accepted AW or AR.
+  function automatic axi4_resp_e call_resp_cbs(bit is_write, logic [ID_W-1:0] id, logic [ADDR_W-1:0] addr,
+                                               logic [7:0] len, logic [2:0] size, axi4_burst_e burst,
+                                               logic lock, axi4_resp_e resp);
+    uvm_callback_iter#(this_t, cb_t) it = new(this);
+    axi4_item#(ADDR_W, DATA_W, ID_W, USER_W) t;
+    axi4_resp_e r = resp;
+    if (it.first() == null) return resp;
+    t = axi4_item#(ADDR_W, DATA_W, ID_W, USER_W)::type_id::create("axi4_slv_req");
+    t.is_write = is_write; t.id = id; t.addr = addr; t.len = len; t.size = size;
+    t.burst = burst; t.lock = lock;
+    `uvm_do_callbacks(this_t, cb_t, pick_resp(this, t, r))
+    return r;
+  endfunction
 
   function new(string name, uvm_component parent);
     super.new(name, parent);
@@ -492,6 +511,15 @@ class axi4_slave_driver #(
         aw.err = 1'b1;
       end
       aw.user  = vif.awuser;
+      begin
+        axi4_resp_e r0, r;
+        r0 = aw.err ? aw.err_resp : AXI4_RESP_OKAY;
+        r  = call_resp_cbs(1'b1, aw.id, aw.addr, aw.len, aw.size, aw.burst, aw.lock, r0);
+        if ((r != r0) && (r != AXI4_RESP_EXOKAY)) begin
+          aw.err = (r != AXI4_RESP_OKAY);
+          aw.err_resp = r;
+        end
+      end
       aw_q.push_back(aw);
       outstanding_w++;
       if (cfg.trace_enable) `uvm_info(RID, $sformatf("AW accepted id=0x%0h addr=0x%0h len=%0d", aw.id, aw.addr, aw.len), UVM_MEDIUM)
@@ -806,6 +834,7 @@ class axi4_slave_driver #(
           excl_clear_reservation(ar.id);
         end
       end
+      ar.resp = call_resp_cbs(1'b0, ar.id, ar.addr, ar.len, ar.size, ar.burst, ar.lock, ar.resp);
       ar_q.push_back(ar);
       outstanding_r++;
       if (cfg.trace_enable) `uvm_info(RID, $sformatf("AR accepted id=0x%0h addr=0x%0h len=%0d", ar.id, ar.addr, ar.len), UVM_MEDIUM)

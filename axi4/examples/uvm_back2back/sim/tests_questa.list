@@ -41,6 +41,8 @@ axi4_ral_error_status_test
 axi4_ral_pipelined_test
 axi4_ral_upper_lane_test
 axi4_b2b_coverage_test
+axi4_b2b_callback_test
+axi4_b2b_callback_pipelined_test
 axi4_neg_a1_aw_change_test
 axi4_neg_a2_w_change_test
 axi4_neg_a3_b_change_test

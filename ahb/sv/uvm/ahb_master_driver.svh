@@ -64,7 +64,11 @@ class ahb_master_driver #(
   int unsigned cur_beats;
   int unsigned incr_len_eff;
 
+  typedef ahb_master_driver#(ADDR_W, DATA_W, HRESP_W, HAS_HMASTLOCK) this_t;
+  typedef ahb_master_cb#(ADDR_W, DATA_W, HRESP_W) cb_t;
+
   `uvm_component_param_utils(ahb_master_driver#(ADDR_W, DATA_W, HRESP_W, HAS_HMASTLOCK))
+  `uvm_register_cb(this_t, cb_t)
 
   function new(string name, uvm_component parent);
     super.new(name, parent);
@@ -200,6 +204,7 @@ class ahb_master_driver #(
         cur_item.len = incr_len_eff;
       end
 
+      `uvm_do_callbacks(this_t, cb_t, pre_send(this, cur_item))
       ensure_item_payload(cur_item);
       check_item_legality(cur_item);
       cur_beats = cur_item.beats;
@@ -213,6 +218,7 @@ class ahb_master_driver #(
 
       drive_idle();
       cur_item.end_t = $time;
+      `uvm_do_callbacks(this_t, cb_t, post_send(this, cur_item))
       seq_item_port.item_done();
     end
   endtask

@@ -68,6 +68,7 @@ AXI4-Lite is kept as a distinct, standalone interface/example under
 - **Phase-oriented construction**: public address, data-beat, response, and READY-control helpers adapt to the transaction/configuration API
 - **Slave memory**: configurable base/size/wrap, byte backdoor helpers, and selectable unwritten-read behavior (zero/fill/random/X)
 - **Stats** (optional): cycle/handshake/stall counters, outstanding max, basic latency min/mean/max
+- **Callbacks**: `axi4_master_cb` (`pre_send`, `post_send`, in both the simple and pipelined masters), `axi4_slave_cb` (`pick_resp` per AW/AR), `axi4_monitor_cb` (`observed`); exercised by `axi4_b2b_callback_test` and `axi4_b2b_callback_pipelined_test`
 
 ## Debug knobs
 Plusargs (demo-friendly):

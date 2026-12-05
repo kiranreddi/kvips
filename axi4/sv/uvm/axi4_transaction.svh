@@ -253,4 +253,31 @@ class axi4_resp_phase_item #(
   endfunction
 endclass
 
+// Callback hooks (defaults do nothing).
+class axi4_master_cb #(int ADDR_W = 32, int DATA_W = 64, int ID_W = 4, int USER_W = 1) extends uvm_callback;
+  `uvm_object_param_utils(axi4_master_cb#(ADDR_W, DATA_W, ID_W, USER_W))
+  function new(string name = "axi4_master_cb"); super.new(name); endfunction
+  // Before the address is issued; may edit the item (addr, data, cache, prot...).
+  virtual function void pre_send(uvm_component drv, axi4_item#(ADDR_W, DATA_W, ID_W, USER_W) tr); endfunction
+  // On the B response (writes) or the last R beat (reads).
+  virtual function void post_send(uvm_component drv, axi4_item#(ADDR_W, DATA_W, ID_W, USER_W) tr); endfunction
+endclass
+
+class axi4_slave_cb #(int ADDR_W = 32, int DATA_W = 64, int ID_W = 4, int USER_W = 1) extends uvm_callback;
+  `uvm_object_param_utils(axi4_slave_cb#(ADDR_W, DATA_W, ID_W, USER_W))
+  function new(string name = "axi4_slave_cb"); super.new(name); endfunction
+  // An AW or AR was accepted (tr carries is_write, id, addr, len, size, burst,
+  // lock).  resp holds the slave's choice and may be changed.  For writes a
+  // non-OKAY response leaves memory untouched; EXOKAY is ignored for writes.
+  virtual function void pick_resp(uvm_component drv, axi4_item#(ADDR_W, DATA_W, ID_W, USER_W) tr,
+                                  inout axi4_resp_e resp); endfunction
+endclass
+
+class axi4_monitor_cb #(int ADDR_W = 32, int DATA_W = 64, int ID_W = 4, int USER_W = 1) extends uvm_callback;
+  `uvm_object_param_utils(axi4_monitor_cb#(ADDR_W, DATA_W, ID_W, USER_W))
+  function new(string name = "axi4_monitor_cb"); super.new(name); endfunction
+  // Each completed transaction, before it is written to the analysis port.
+  virtual function void observed(uvm_component mon, axi4_item#(ADDR_W, DATA_W, ID_W, USER_W) tr); endfunction
+endclass
+
 `endif // KVIPS_AXI4_TRANSACTION_SVH

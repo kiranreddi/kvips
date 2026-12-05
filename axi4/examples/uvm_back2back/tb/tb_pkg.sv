@@ -1272,6 +1272,114 @@ package tb_pkg;
   endclass
 
   // Backward-compatible name (smoke).
+  //--------------------------------------------------------------------------
+  // Callbacks: master hooks run once per item, the slave hook once per
+  // AW/AR, and what the hooks choose is what the monitor sees on the bus.
+  // The scoreboard stays on: it already skips error responses.
+  //--------------------------------------------------------------------------
+  class axi4_tb_mcb extends axi4_master_cb#(32, 64, 4, 1);
+    int unsigned n_pre, n_post, bad;
+    function new(string name = "axi4_tb_mcb"); super.new(name); endfunction
+    virtual function void pre_send(uvm_component drv, axi4_item#(32, 64, 4, 1) tr);
+      n_pre++;
+      tr.prot = 3'b010;
+    endfunction
+    virtual function void post_send(uvm_component drv, axi4_item#(32, 64, 4, 1) tr);
+      n_post++;
+      if (tr.is_write && ((tr.bresp == AXI4_RESP_SLVERR) != tr.addr[8])) bad++;
+      if (!tr.is_write) foreach (tr.rresp[i]) if ((tr.rresp[i] == AXI4_RESP_SLVERR) != tr.addr[8]) bad++;
+    endfunction
+  endclass
+
+  class axi4_tb_scb extends axi4_slave_cb#(32, 64, 4, 1);
+    int unsigned n_req;
+    function new(string name = "axi4_tb_scb"); super.new(name); endfunction
+    virtual function void pick_resp(uvm_component drv, axi4_item#(32, 64, 4, 1) tr, inout axi4_resp_e resp);
+      n_req++;
+      if (tr.addr[8]) resp = AXI4_RESP_SLVERR;
+    endfunction
+  endclass
+
+  class axi4_tb_moncb extends axi4_monitor_cb#(32, 64, 4, 1);
+    int unsigned n_obs, n_err, bad;
+    function new(string name = "axi4_tb_moncb"); super.new(name); endfunction
+    virtual function void observed(uvm_component mon, axi4_item#(32, 64, 4, 1) tr);
+      bit err;
+      n_obs++;
+      if (tr.prot != 3'b010) bad++;
+      if (tr.is_write) err = (tr.bresp == AXI4_RESP_SLVERR);
+      else begin
+        err = (tr.rresp.size() != 0) && (tr.rresp[0] == AXI4_RESP_SLVERR);
+        foreach (tr.rresp[i]) if ((tr.rresp[i] == AXI4_RESP_SLVERR) != err) bad++;
+      end
+      if (err != tr.addr[8]) bad++;
+      if (err) n_err++;
+    endfunction
+  endclass
+
+  class axi4_b2b_callback_test extends axi4_b2b_base_test;
+    `uvm_component_utils(axi4_b2b_callback_test)
+    bit pipelined = 1'b0;
+    axi4_tb_mcb   mcb;
+    axi4_tb_scb   scb;
+    axi4_tb_moncb moncb;
+    function new(string name, uvm_component parent); super.new(name, parent); endfunction
+    virtual function void post_build_cfg();
+      env_cfg.agent_cfgs[0].master_pipelined = pipelined;
+      if (pipelined) begin
+        env_cfg.agent_cfgs[0].max_outstanding_reads  = 8;
+        env_cfg.agent_cfgs[0].max_outstanding_writes = 8;
+        env_cfg.agent_cfgs[1].slave_reorder_b    = 1'b1;
+        env_cfg.agent_cfgs[1].slave_interleave_r = 1'b1;
+      end
+    endfunction
+    function void connect_phase(uvm_phase phase);
+      super.connect_phase(phase);
+      mcb = new(); scb = new(); moncb = new();
+      uvm_callbacks#(axi4_master_driver#(32, 64, 4, 1), axi4_master_cb#(32, 64, 4, 1))::add(env.agents[0].m_drv, mcb);
+      uvm_callbacks#(axi4_slave_driver#(32, 64, 4, 1), axi4_slave_cb#(32, 64, 4, 1))::add(env.agents[1].s_drv, scb);
+      uvm_callbacks#(axi4_monitor#(32, 64, 4, 1), axi4_monitor_cb#(32, 64, 4, 1))::add(env.agents[0].monitor, moncb);
+    endfunction
+    task run_phase(uvm_phase phase);
+      phase.raise_objection(this);
+      if (pipelined) begin
+        // Collects responses through the pipelined master's put_response().
+        axi4_pipelined_stress_seq#(ADDR_W, DATA_W, ID_W, USER_W) seq;
+        seq = new("cb");
+        seq.num_pairs = 100;
+        seq.max_len   = 15;
+        seq.base_addr = 32'h10000;
+        seq.start(env.get_master_sequencer(0));
+      end else begin
+        axi4_write_readback_seq#(ADDR_W, DATA_W, ID_W, USER_W) seq;
+        seq = new("cb");
+        seq.num_txns = 100;
+        seq.max_len  = 15;
+        seq.enable_narrow = 1'b1;
+        seq.start(env.get_master_sequencer(0));
+      end
+      repeat (200) @(posedge vif.aclk);
+      phase.drop_objection(this);
+    endtask
+    function void check_phase(uvm_phase phase);
+      super.check_phase(phase);
+      if ((mcb.n_pre == 0) || (mcb.n_pre != mcb.n_post) || (mcb.n_pre != scb.n_req) || (mcb.n_pre != moncb.n_obs))
+        `uvm_error("AXI4_CB", $sformatf("hook counts pre=%0d post=%0d slave=%0d monitor=%0d",
+                   mcb.n_pre, mcb.n_post, scb.n_req, moncb.n_obs))
+      if ((moncb.n_err == 0) || (moncb.n_err == moncb.n_obs))
+        `uvm_error("AXI4_CB", $sformatf("want a mix of OKAY and SLVERR, got %0d of %0d", moncb.n_err, moncb.n_obs))
+      if (mcb.bad || moncb.bad)
+        `uvm_error("AXI4_CB", $sformatf("%0d master / %0d monitor mismatches", mcb.bad, moncb.bad))
+      else
+        `uvm_info("AXI4_CB", $sformatf("%0d transactions (%0d SLVERR) matched the hooks", moncb.n_obs, moncb.n_err), UVM_LOW)
+    endfunction
+  endclass
+
+  class axi4_b2b_callback_pipelined_test extends axi4_b2b_callback_test;
+    `uvm_component_utils(axi4_b2b_callback_pipelined_test)
+    function new(string name, uvm_component parent); super.new(name, parent); pipelined = 1'b1; endfunction
+  endclass
+
   class axi4_b2b_test extends axi4_b2b_smoke_test;
     `uvm_component_utils(axi4_b2b_test)
     function new(string name, uvm_component parent);

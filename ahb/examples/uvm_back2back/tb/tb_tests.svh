@@ -278,6 +278,88 @@ class ahb_random_stress_test extends ahb_b2b_base_test;
   endtask
 endclass
 
+// Callbacks: master hooks run once per item, the slave hook once per beat,
+// and what the hooks choose is what the monitor sees on the bus.
+class ahb_tb_mcb extends ahb_master_cb#(16, 32, 2);
+  int unsigned n_pre, n_post;
+  function new(string name = "ahb_tb_mcb"); super.new(name); endfunction
+  virtual function void pre_send(uvm_component drv, ahb_item#(16, 32, 2) tr);
+    n_pre++;
+    tr.prot = 4'b1010;
+  endfunction
+  virtual function void post_send(uvm_component drv, ahb_item#(16, 32, 2) tr);
+    n_post++;
+  endfunction
+endclass
+
+class ahb_tb_scb extends ahb_slave_cb#(16, 32, 2);
+  int unsigned n_beat;
+  function new(string name = "ahb_tb_scb"); super.new(name); endfunction
+  virtual function void beat_seen(uvm_component drv, ahb_item#(16, 32, 2) tr,
+                                  inout ahb_resp_e resp, inout int unsigned wait_cycles);
+    n_beat++;
+    wait_cycles = 1;
+    resp = tr.addr[6] ? AHB_RESP_ERROR : AHB_RESP_OKAY;
+  endfunction
+endclass
+
+class ahb_tb_moncb extends ahb_monitor_cb#(16, 32, 2);
+  int unsigned n_obs, n_err, bad;
+  function new(string name = "ahb_tb_moncb"); super.new(name); endfunction
+  virtual function void observed(uvm_component mon, ahb_item#(16, 32, 2) tr);
+    bit err = (tr.resp[0] == 2'b01);
+    n_obs++;
+    if (err) n_err++;
+    if (err != tr.addr[6]) bad++;
+    if (tr.prot != 4'b1010) bad++;
+    // OKAY: one wait state.  ERROR: one wait state plus the first ERROR cycle.
+    if (tr.wait_cycles[0] != (err ? 2 : 1)) bad++;
+  endfunction
+endclass
+
+class ahb_callback_test extends ahb_b2b_base_test;
+  `uvm_component_utils(ahb_callback_test)
+  localparam int N = 300;
+  ahb_tb_mcb   mcb;
+  ahb_tb_scb   scb;
+  ahb_tb_moncb moncb;
+  function new(string name, uvm_component parent); super.new(name, parent); endfunction
+  virtual function void post_build_cfg();
+    uvm_config_db#(bit)::set(this, "env.sb", "enable", 1'b0);  // hooks inject errors
+  endfunction
+  function void connect_phase(uvm_phase phase);
+    super.connect_phase(phase);
+    mcb = new(); scb = new(); moncb = new();
+    uvm_callbacks#(ahb_master_driver#(16, 32, 2, 1'b0), ahb_master_cb#(16, 32, 2))::add(env.agents[0].m_drv, mcb);
+    uvm_callbacks#(ahb_slave_driver#(16, 32, 2, 1'b0), ahb_slave_cb#(16, 32, 2))::add(env.agents[1].s_drv, scb);
+    uvm_callbacks#(ahb_monitor#(16, 32, 2, 1'b0), ahb_monitor_cb#(16, 32, 2))::add(env.agents[0].monitor, moncb);
+  endfunction
+  task run_phase(uvm_phase phase);
+    ahb_random_stress_seq#(ADDR_W, DATA_W, HRESP_W) seq;
+    phase.raise_objection(this);
+    seq = new("cb");
+    seq.num_txns = N;
+    seq.span_bytes = 4096;
+    seq.start(env.get_master_sequencer(0));
+    repeat (5) @(posedge vif.HCLK);
+    phase.drop_objection(this);
+  endtask
+  function void check_phase(uvm_phase phase);
+    super.check_phase(phase);
+    if ((mcb.n_pre != N) || (mcb.n_post != N))
+      `uvm_error("AHB_CB", $sformatf("master hooks pre=%0d post=%0d, want %0d", mcb.n_pre, mcb.n_post, N))
+    if ((scb.n_beat == 0) || (scb.n_beat != moncb.n_obs))
+      `uvm_error("AHB_CB", $sformatf("slave saw %0d beats, monitor %0d", scb.n_beat, moncb.n_obs))
+    if ((moncb.n_err == 0) || (moncb.n_err == moncb.n_obs))
+      `uvm_error("AHB_CB", $sformatf("want a mix of OKAY and ERROR, got %0d errors in %0d beats", moncb.n_err, moncb.n_obs))
+    if (moncb.bad)
+      `uvm_error("AHB_CB", $sformatf("%0d beats did not match the hooks", moncb.bad))
+    else
+      `uvm_info("AHB_CB", $sformatf("%0d items, %0d beats (%0d ERROR) all matched the hooks",
+                                    N, moncb.n_obs, moncb.n_err), UVM_LOW)
+  endfunction
+endclass
+
 // Coverage closure on the portable model: directions, sizes, every burst
 // type, NONSEQ/SEQ, stalls, ERROR responses and pipelined transfers.
 class ahb_coverage_test extends ahb_b2b_base_test;
