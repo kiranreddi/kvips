@@ -1,0 +1,12 @@
++incdir+common/sv
++incdir+apb/sv/uvm
++incdir+apb/sv/assertions
++incdir+apb/sv/if
+apb/sv/if/apb_if.sv
+apb/sv/pkg/apb_types_pkg.sv
+common/sv/cov/kvips_cov_pkg.sv
+apb/sv/pkg/apb_uvm_pkg.sv
+apb/examples/uvm_master_dut/tb/dut/apb_seq_master.sv
+apb/examples/uvm_master_dut/tb/apb_mdut_ctrl_if.sv
+apb/examples/uvm_master_dut/tb/tb_pkg.sv
+apb/examples/uvm_master_dut/tb/top.sv

@@ -1,0 +1,6 @@
+apb_mdut_smoke_test
+apb_mdut_wait_state_test
+apb_mdut_back_to_back_test
+apb_mdut_slverr_test
+apb_mdut_corrupt_read_test
+apb_mdut_random_test

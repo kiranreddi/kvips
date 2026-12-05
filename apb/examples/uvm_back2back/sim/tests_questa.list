@@ -15,6 +15,9 @@ apb_ral_auto_predict_test
 apb_ral_error_status_test
 apb_b2b_coverage_test
 apb_b2b_max_wait_pass_test
+apb_b2b_callback_test
+apb_b2b_apb5_test
+apb_b2b_apb5_continuous_test
 # Negative tests: each passes only if its assertion fires
 apb_neg_p1_penable_no_psel_test
 apb_neg_p2_skip_setup_test
@@ -28,3 +31,5 @@ apb_neg_p9_pstrb_on_read_test
 apb_neg_p10_x_pprot_test
 apb_neg_p11_zero_strb_write_test
 apb_neg_p12_max_wait_test
+apb_neg_p13_wakeup_low_test
+apb_neg_p14_auser_change_test

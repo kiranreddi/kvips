@@ -28,7 +28,11 @@ class apb_master_driver #(
   bit fault_fired;
   bit psel_open;   // continuous mode: PSEL still high after the last transfer
 
+  typedef apb_master_driver#(ADDR_W, DATA_W, NSEL) this_t;
+  typedef apb_master_cb#(ADDR_W, DATA_W) cb_t;
+
   `uvm_component_param_utils(apb_master_driver#(ADDR_W, DATA_W, NSEL))
+  `uvm_register_cb(this_t, cb_t)
 
   function bit fault_now(apb_fault_e f);
     if ((cfg.fault != f) || fault_fired) return 1'b0;
@@ -61,6 +65,9 @@ class apb_master_driver #(
     vif.PWDATA  <= '0;
     vif.PPROT   <= 3'b000;
     vif.PSTRB   <= '0;
+    vif.PWAKEUP <= 1'b0;
+    vif.PAUSER  <= '0;
+    vif.PWUSER  <= '0;
   endtask
 
   task automatic wait_reset_release();
@@ -113,7 +120,22 @@ class apb_master_driver #(
       `APB_M_EVT;
     end
 
+    // APB5: raise PWAKEUP wakeup_lead_cycles before PSEL (unless it is still
+    // high from the previous transfer).  Fault P13 leaves it low instead.
+    if (cfg.is_apb5()) begin
+      if (fault_now(APB_FAULT_WAKEUP_LOW)) begin
+        vif.PWAKEUP <= 1'b0;
+      end else if (vif.PWAKEUP !== 1'b1) begin
+        vif.PWAKEUP <= 1'b1;
+        repeat (cfg.wakeup_lead_cycles) `APB_M_EVT;
+      end else begin
+        vif.PWAKEUP <= 1'b1;
+      end
+    end
+
     // SETUP phase
+    vif.PAUSER  <= cfg.is_apb5() ? tr.auser : '0;
+    vif.PWUSER  <= (cfg.is_apb5() && tr.write) ? tr.wuser : '0;
     vif.PADDR   <= tr.addr;
     vif.PWRITE  <= tr.write;
     vif.PWDATA  <= tr.wdata;
@@ -144,6 +166,8 @@ class apb_master_driver #(
       vif.PSEL    <= sel;
       // Fault P5: PWDATA changes on the way into ACCESS.
       if (fault_now(APB_FAULT_SETUP_CHANGE)) vif.PWDATA <= ~tr.wdata;
+      // Fault P14 (APB5): PAUSER changes on the way into ACCESS.
+      if (cfg.is_apb5() && fault_now(APB_FAULT_AUSER_CHANGE)) vif.PAUSER <= ~tr.auser;
     end
     // Advance into the first ACCESS cycle. APB completes in an ACCESS cycle,
     // not in the same delta-cycle as PENABLE assertion.
@@ -169,6 +193,10 @@ class apb_master_driver #(
     tr.slverr = (`APB_M_CB.PSLVERR === 1'b1);
     tr.resp   = tr.slverr ? APB_RESP_ERR : APB_RESP_OK;
     if (!tr.write) tr.rdata = `APB_M_CB.PRDATA;
+    if (cfg.is_apb5()) begin
+      tr.buser = `APB_M_CB.PBUSER;
+      if (!tr.write) tr.ruser = `APB_M_CB.PRUSER;
+    end
     tr.end_t = $time;
 
     if (cfg.trace_enable) begin
@@ -186,6 +214,7 @@ class apb_master_driver #(
     if (cfg.drop_psel_between) begin
       vif.PSEL    <= '0;
       vif.PENABLE <= 1'b0;
+      vif.PWAKEUP <= 1'b0;
       `APB_M_EVT;
     end else begin
       // Continuous mode: PENABLE drops now.  If the next item is ready, its
@@ -207,6 +236,7 @@ class apb_master_driver #(
         seq_item_port.try_next_item(tr);
         if (tr == null) begin
           vif.PSEL <= '0;
+          vif.PWAKEUP <= 1'b0;
           `APB_M_EVT;
           seq_item_port.get_next_item(tr);
         end
@@ -224,7 +254,9 @@ class apb_master_driver #(
         tr.strb = '1;
       end
 
+      `uvm_do_callbacks(this_t, cb_t, pre_send(this, tr))
       do_transfer(tr);
+      `uvm_do_callbacks(this_t, cb_t, post_send(this, tr))
       seq_item_port.item_done();
     end
   endtask

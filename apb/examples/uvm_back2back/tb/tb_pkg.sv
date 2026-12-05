@@ -126,8 +126,7 @@ package tb_pkg;
     function void end_of_elaboration_phase(uvm_phase phase);
       super.end_of_elaboration_phase(phase);
       `uvm_info("APB_TB",
-        $sformatf("APB mode=%s (plusarg +APB_PROTOCOL=APB3|APB4)",
-          (m_cfg.protocol == APB_PROTOCOL_APB3) ? "APB3" : "APB4"),
+        $sformatf("APB mode=%s (plusarg +APB_PROTOCOL=APB3|APB4|APB5)", m_cfg.protocol.name()),
         UVM_LOW)
     endfunction
   endclass
@@ -338,6 +337,7 @@ package tb_pkg;
     apb_fault_e  fault = APB_FAULT_NONE;
     bit          x_fault;     // needs a 4-state simulator
     bit          needs_nsel2; // needs NSEL > 1
+    bit          apb5;        // run in APB5 mode with the APB5 rules armed
     int unsigned min_wait = 2;
     int unsigned max_wait = 4;
     function new(string name, uvm_component parent); super.new(name, parent); endfunction
@@ -354,6 +354,10 @@ package tb_pkg;
     virtual function void post_build_cfg();
       string why;
       if (!not_applicable(why)) m_cfg.fault = fault;
+      if (apb5) begin
+        m_cfg.protocol = APB_PROTOCOL_APB5;
+        s_cfg.protocol = APB_PROTOCOL_APB5;
+      end
       s_cfg.allow_wait_states = 1'b1;
       s_cfg.min_wait_cycles = min_wait;
       s_cfg.max_wait_cycles = max_wait;
@@ -363,6 +367,10 @@ package tb_pkg;
     function void end_of_elaboration_phase(uvm_phase phase);
       super.end_of_elaboration_phase(phase);
       vif.kvips_apb_expect_rule = rule;
+      if (apb5) begin
+        vif.kvips_apb_apb5_en = 1'b1;
+        vif.kvips_apb_wakeup_chk = 1'b1;
+      end
     endfunction
 
     task run_phase(uvm_phase phase);
@@ -414,6 +422,23 @@ package tb_pkg;
   `APB_NEG_TEST(apb_neg_p9_pstrb_on_read_test,    9,  APB_FAULT_PSTRB_ON_READ,   0, 0)
   `APB_NEG_TEST(apb_neg_p10_x_pprot_test,         10, APB_FAULT_X_PPROT,         1, 0)
   `APB_NEG_TEST(apb_neg_p11_zero_strb_write_test, 11, APB_FAULT_ZERO_STRB_WRITE, 0, 0)
+
+  // APB5 rules: the bench runs in APB5 mode with P13 armed.
+  class apb_neg_p13_wakeup_low_test extends apb_neg_base_test;
+    `uvm_component_utils(apb_neg_p13_wakeup_low_test)
+    function new(string name, uvm_component parent);
+      super.new(name, parent);
+      rule = 13; fault = APB_FAULT_WAKEUP_LOW; apb5 = 1'b1;
+    endfunction
+  endclass
+
+  class apb_neg_p14_auser_change_test extends apb_neg_base_test;
+    `uvm_component_utils(apb_neg_p14_auser_change_test)
+    function new(string name, uvm_component parent);
+      super.new(name, parent);
+      rule = 14; fault = APB_FAULT_AUSER_CHANGE; apb5 = 1'b1;
+    endfunction
+  endclass
 
   // P12: arm a 3-cycle wait limit, then make the slave wait 5 to 8 cycles.
   class apb_neg_p12_max_wait_test extends apb_neg_base_test;
@@ -475,6 +500,211 @@ package tb_pkg;
       seq.start(seqr);
       phase.drop_objection(this);
     endtask
+  endclass
+
+  //--------------------------------------------------------------------------
+  // APB5: PWAKEUP leads PSEL, PAUSER/PWUSER travel with the request, the
+  // slave returns PWUSER as PRUSER on reads and sets PBUSER from PAUSER.
+  //--------------------------------------------------------------------------
+  class apb5_tb_mcb extends apb_master_cb#(16, 32);
+    function new(string name = "apb5_tb_mcb"); super.new(name); endfunction
+    virtual function void pre_send(uvm_component drv, apb_item#(16, 32) tr);
+      tr.auser = tr.addr[7:0];
+      tr.wuser = tr.wdata[7:0] ^ 8'hA5;
+    endfunction
+  endclass
+
+  class apb5_tb_scb extends apb_slave_cb#(16, 32);
+    function new(string name = "apb5_tb_scb"); super.new(name); endfunction
+    virtual function void pre_respond(uvm_component drv, apb_item#(16, 32) tr);
+      tr.buser = tr.auser ^ 8'h3C;
+    endfunction
+  endclass
+
+  class apb5_tb_moncb extends apb_monitor_cb#(16, 32);
+    int unsigned n_obs, n_rd_user, bad;
+    logic [7:0] wuser_of[int unsigned];   // last PWUSER written to each word
+    function new(string name = "apb5_tb_moncb"); super.new(name); endfunction
+    virtual function void observed(uvm_component mon, apb_item#(16, 32) tr);
+      int unsigned w = tr.addr >> 2;
+      n_obs++;
+      if (tr.auser != tr.addr[7:0]) bad++;
+      if (tr.buser != (tr.auser ^ 8'h3C)) bad++;
+      if (tr.write) begin
+        if (tr.wuser != (tr.wdata[7:0] ^ 8'hA5)) bad++;
+        wuser_of[w] = tr.wuser;
+      end else begin
+        if (tr.ruser != (wuser_of.exists(w) ? wuser_of[w] : 8'h00)) bad++;
+        if (wuser_of.exists(w)) n_rd_user++;
+      end
+    endfunction
+  endclass
+
+  class apb_b2b_apb5_test extends apb_b2b_base_test;
+    `uvm_component_utils(apb_b2b_apb5_test)
+    int unsigned lead = 1;
+    bit          continuous = 1'b0;
+    int unsigned n_setups, n_late_wake;
+    apb5_tb_mcb   mcb;
+    apb5_tb_scb   scb;
+    apb5_tb_moncb moncb;
+    function new(string name, uvm_component parent); super.new(name, parent); endfunction
+    virtual function void post_build_cfg();
+      m_cfg.protocol = APB_PROTOCOL_APB5;
+      s_cfg.protocol = APB_PROTOCOL_APB5;
+      m_cfg.wakeup_lead_cycles = lead;
+      m_cfg.drop_psel_between = !continuous;
+      s_cfg.allow_wait_states = 1'b1;
+      s_cfg.min_wait_cycles = 0;
+      s_cfg.max_wait_cycles = 3;
+    endfunction
+    function void end_of_elaboration_phase(uvm_phase phase);
+      super.end_of_elaboration_phase(phase);
+      vif.kvips_apb_apb5_en = 1'b1;
+      vif.kvips_apb_wakeup_chk = 1'b1;   // P13 armed
+    endfunction
+    function void connect_phase(uvm_phase phase);
+      super.connect_phase(phase);
+      mcb = new(); scb = new(); moncb = new();
+      uvm_callbacks#(apb_master_driver#(ADDR_W, DATA_W, NSEL), apb_master_cb#(16, 32))::add(env.agents[0].m_drv, mcb);
+      uvm_callbacks#(apb_slave_driver#(ADDR_W, DATA_W, NSEL), apb_slave_cb#(16, 32))::add(env.agents[1].s_drv, scb);
+      uvm_callbacks#(apb_monitor#(ADDR_W, DATA_W, NSEL), apb_monitor_cb#(16, 32))::add(env.agents[0].monitor, moncb);
+    endfunction
+    task run_phase(uvm_phase phase);
+      apb_random_stress_seq#(ADDR_W, DATA_W) seq;
+      phase.raise_objection(this);
+      fork
+        // Every SETUP that follows an idle bus must see PWAKEUP high for at
+        // least `lead` cycles before it.
+        begin
+          int unsigned wake_run = 0;
+          bit psel_q = 0;
+          forever begin
+            @(posedge vif.PCLK);
+            if ((|vif.PSEL) && !psel_q) begin
+              n_setups++;
+              if (wake_run < lead) n_late_wake++;
+            end
+            psel_q = |vif.PSEL;
+            wake_run = vif.PWAKEUP ? wake_run + 1 : 0;
+          end
+        end
+      join_none
+      seq = new("apb5");
+      seq.num_txns = 300;
+      seq.span_bytes = 256;   // revisit words so reads return earlier PWUSER
+      seq.enable_apb4 = 1'b1;
+      seq.start(env.get_master_sequencer(0));
+      repeat (5) @(posedge vif.PCLK);
+      phase.drop_objection(this);
+    endtask
+    function void check_phase(uvm_phase phase);
+      super.check_phase(phase);
+      if (moncb.n_obs != 300) `uvm_error("APB5", $sformatf("monitor saw %0d transfers, want 300", moncb.n_obs))
+      if (moncb.n_rd_user == 0) `uvm_error("APB5", "no read returned a stored PWUSER")
+      if (n_setups == 0) `uvm_error("APB5", "no transfer started from an idle bus")
+      if (n_late_wake != 0) `uvm_error("APB5", $sformatf("%0d of %0d transfers raised PSEL less than %0d cycle(s) after PWAKEUP",
+                                                         n_late_wake, n_setups, lead))
+      if (moncb.bad) `uvm_error("APB5", $sformatf("%0d user-signal mismatches", moncb.bad))
+      else `uvm_info("APB5", $sformatf("%0d transfers, %0d starts from idle, %0d reads returned PWUSER; all user signals matched",
+                                       moncb.n_obs, n_setups, moncb.n_rd_user), UVM_LOW)
+    endfunction
+  endclass
+
+  // PSEL held between transfers, PWAKEUP raised three cycles ahead.
+  class apb_b2b_apb5_continuous_test extends apb_b2b_apb5_test;
+    `uvm_component_utils(apb_b2b_apb5_continuous_test)
+    function new(string name, uvm_component parent);
+      super.new(name, parent);
+      lead = 3; continuous = 1'b1;
+    endfunction
+  endclass
+
+  //--------------------------------------------------------------------------
+  // Callbacks: every hook runs once per transfer, and what the slave and
+  // master hooks change is what the monitor sees on the bus.
+  //--------------------------------------------------------------------------
+  class apb_tb_mcb extends apb_master_cb#(16, 32);
+    int unsigned n_pre, n_post, bad;
+    function new(string name = "apb_tb_mcb"); super.new(name); endfunction
+    virtual function void pre_send(uvm_component drv, apb_item#(16, 32) tr);
+      n_pre++;
+      tr.prot = 3'b101;   // the bus must carry this
+    endfunction
+    virtual function void post_send(uvm_component drv, apb_item#(16, 32) tr);
+      n_post++;
+      if (tr.wait_cycles != 2) bad++;
+      if (tr.slverr != tr.addr[4]) bad++;
+    endfunction
+  endclass
+
+  class apb_tb_scb extends apb_slave_cb#(16, 32);
+    int unsigned n_setup, n_resp;
+    function new(string name = "apb_tb_scb"); super.new(name); endfunction
+    virtual function void setup_seen(uvm_component drv, apb_item#(16, 32) tr);
+      n_setup++;
+      tr.wait_cycles = 2;
+      tr.slverr = 1'b0;
+    endfunction
+    virtual function void pre_respond(uvm_component drv, apb_item#(16, 32) tr);
+      n_resp++;
+      tr.slverr = tr.addr[4];
+      if (!tr.write) tr.rdata = {16'hCAFE, tr.addr};
+    endfunction
+  endclass
+
+  class apb_tb_moncb extends apb_monitor_cb#(16, 32);
+    int unsigned n_obs, bad;
+    bit apb4;
+    function new(string name = "apb_tb_moncb"); super.new(name); endfunction
+    virtual function void observed(uvm_component mon, apb_item#(16, 32) tr);
+      n_obs++;
+      if (tr.wait_cycles != 2) bad++;
+      if (tr.slverr != tr.addr[4]) bad++;
+      if (apb4 && (tr.prot != 3'b101)) bad++;
+      if (!tr.write && (tr.rdata != {16'hCAFE, tr.addr})) bad++;
+    endfunction
+  endclass
+
+  class apb_b2b_callback_test extends apb_b2b_base_test;
+    `uvm_component_utils(apb_b2b_callback_test)
+    localparam int N = 200;
+    apb_tb_mcb   mcb;
+    apb_tb_scb   scb;
+    apb_tb_moncb moncb;
+    function new(string name, uvm_component parent); super.new(name, parent); endfunction
+    virtual function void post_build_cfg();
+      // The hooks change read data and responses on purpose.
+      uvm_config_db#(bit)::set(this, "sb", "enable", 1'b0);
+    endfunction
+    function void connect_phase(uvm_phase phase);
+      super.connect_phase(phase);
+      mcb = new(); scb = new(); moncb = new();
+      moncb.apb4 = m_cfg.is_apb4();
+      uvm_callbacks#(apb_master_driver#(ADDR_W, DATA_W, NSEL), apb_master_cb#(16, 32))::add(env.agents[0].m_drv, mcb);
+      uvm_callbacks#(apb_slave_driver#(ADDR_W, DATA_W, NSEL), apb_slave_cb#(16, 32))::add(env.agents[1].s_drv, scb);
+      uvm_callbacks#(apb_monitor#(ADDR_W, DATA_W, NSEL), apb_monitor_cb#(16, 32))::add(env.agents[0].monitor, moncb);
+    endfunction
+    task run_phase(uvm_phase phase);
+      apb_random_stress_seq#(ADDR_W, DATA_W) seq;
+      phase.raise_objection(this);
+      seq = new("cb");
+      seq.num_txns = N;
+      seq.enable_apb4 = m_cfg.is_apb4();
+      seq.start(env.get_master_sequencer(0));
+      repeat (5) @(posedge vif.PCLK);
+      phase.drop_objection(this);
+    endtask
+    function void check_phase(uvm_phase phase);
+      super.check_phase(phase);
+      if (mcb.n_pre != N || mcb.n_post != N || scb.n_setup != N || scb.n_resp != N || moncb.n_obs != N)
+        `uvm_error("APB_CB", $sformatf("hook counts pre=%0d post=%0d setup=%0d resp=%0d obs=%0d, want %0d",
+                   mcb.n_pre, mcb.n_post, scb.n_setup, scb.n_resp, moncb.n_obs, N))
+      if (mcb.bad || moncb.bad)
+        `uvm_error("APB_CB", $sformatf("%0d master / %0d monitor mismatches", mcb.bad, moncb.bad))
+      else
+        `uvm_info("APB_CB", $sformatf("all %0d transfers ran every hook and matched", N), UVM_LOW)
+    endfunction
   endclass
 
   //--------------------------------------------------------------------------

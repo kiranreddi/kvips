@@ -88,7 +88,11 @@ class apb_monitor #(
   endgroup
 `endif
 
+  typedef apb_monitor#(ADDR_W, DATA_W, NSEL) this_t;
+  typedef apb_monitor_cb#(ADDR_W, DATA_W) cb_t;
+
   `uvm_component_param_utils(apb_monitor#(ADDR_W, DATA_W, NSEL))
+  `uvm_register_cb(this_t, cb_t)
 
   function new(string name, uvm_component parent);
     super.new(name, parent);
@@ -200,6 +204,10 @@ class apb_monitor #(
         cur_tr.wdata = `APB_MON_CB.PWDATA;
         cur_tr.prot  = `APB_MON_CB.PPROT;
         cur_tr.strb  = cfg.is_apb4() ? `APB_MON_CB.PSTRB : '1;
+        if (cfg.is_apb5()) begin
+          cur_tr.auser = `APB_MON_CB.PAUSER;
+          cur_tr.wuser = `APB_MON_CB.PWUSER;
+        end
         cur_tr.start_t = $time;
         cur_wait = 0;
         in_access = 1;
@@ -217,6 +225,10 @@ class apb_monitor #(
           cur_tr.wdata = `APB_MON_CB.PWDATA;
           cur_tr.prot  = `APB_MON_CB.PPROT;
           cur_tr.strb  = cfg.is_apb4() ? `APB_MON_CB.PSTRB : '1;
+          if (cfg.is_apb5()) begin
+            cur_tr.auser = `APB_MON_CB.PAUSER;
+            cur_tr.wuser = `APB_MON_CB.PWUSER;
+          end
           cur_tr.start_t = $time;
           cur_wait = 0;
           in_access = 1;
@@ -230,6 +242,10 @@ class apb_monitor #(
           cur_tr.slverr = (`APB_MON_CB.PSLVERR === 1'b1);
           cur_tr.resp   = cur_tr.slverr ? APB_RESP_ERR : APB_RESP_OK;
           if (!cur_tr.write) cur_tr.rdata = `APB_MON_CB.PRDATA;
+          if (cfg.is_apb5()) begin
+            cur_tr.buser = `APB_MON_CB.PBUSER;
+            if (!cur_tr.write) cur_tr.ruser = `APB_MON_CB.PRUSER;
+          end
           cur_tr.end_t = $time;
 
           if (cur_tr.write) sum_wr++; else sum_rd++;
@@ -252,6 +268,7 @@ class apb_monitor #(
           have_done = 1;
           idle_since_done = 0;
           maybe_record(cur_tr, cur_tr.write ? "apb_write" : "apb_read");
+          `uvm_do_callbacks(this_t, cb_t, observed(this, cur_tr))
           ap.write(cur_tr);
           if (cfg.trace_enable) `uvm_info(RID, {"MON txn:\n", cur_tr.sprint()}, UVM_LOW)
 

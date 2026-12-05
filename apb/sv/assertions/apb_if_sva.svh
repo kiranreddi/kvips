@@ -13,9 +13,11 @@
 //   +KVIPS_APB_MAX_WAIT=<n>        P12: a transfer may wait at most n cycles
 //   +KVIPS_APB_EXPECT_RULE=<n>     negative tests: count rule Pn instead of
 //                                  reporting $error
+//   +KVIPS_APB_WAKEUP_CHECK        P13 (APB5 profile): PWAKEUP high while PSEL is
 //
 // Protocol selection:
-//   +APB_PROTOCOL=APB3|APB4 (defaults to APB4 if not specified)
+//   +APB_PROTOCOL=APB3|APB4|APB5 (defaults to APB4 if not specified).  P13 and
+//   P14 check the APB5 signals and run only in APB5 mode.
 //------------------------------------------------------------------------------
 `ifndef KVIPS_APB_IF_SVA_SVH
 `define KVIPS_APB_IF_SVA_SVH
@@ -25,6 +27,8 @@
   bit          kvips_apb_strict_en = 1'b1;
   bit          kvips_apb_apb4_en   = 1'b1;
   bit          kvips_apb_zero_strb_ok = 1'b0;
+  bit          kvips_apb_apb5_en   = 1'b0;
+  bit          kvips_apb_wakeup_chk = 1'b0;
   int unsigned kvips_apb_max_wait  = 0;
   int unsigned kvips_apb_expect_rule = 0;
   int unsigned kvips_apb_hits [0:15] = '{default: 0};
@@ -43,11 +47,16 @@
     if ($test$plusargs("KVIPS_APB_ASSERT_KNOWN_OFF")) kvips_apb_known_en = 1'b0;
     if ($test$plusargs("KVIPS_APB_ASSERT_STRICT_OFF")) kvips_apb_strict_en = 1'b0;
     if ($test$plusargs("KVIPS_APB_PSTRB_ZERO_OK")) kvips_apb_zero_strb_ok = 1'b1;
+    if ($test$plusargs("KVIPS_APB_WAKEUP_CHECK")) kvips_apb_wakeup_chk = 1'b1;
     void'($value$plusargs("KVIPS_APB_MAX_WAIT=%d", kvips_apb_max_wait));
     void'($value$plusargs("KVIPS_APB_EXPECT_RULE=%d", kvips_apb_expect_rule));
     if ($value$plusargs("APB_PROTOCOL=%s", s)) begin
       if ((s == "APB3") || (s == "apb3")) kvips_apb_apb4_en = 1'b0;
       if ((s == "APB4") || (s == "apb4")) kvips_apb_apb4_en = 1'b1;
+      if ((s == "APB5") || (s == "apb5")) begin
+        kvips_apb_apb4_en = 1'b1;
+        kvips_apb_apb5_en = 1'b1;
+      end
     end
   end
 
@@ -137,6 +146,21 @@
   a_max_wait: assert property (@(`APB_CLK) disable iff (!PRESETn || !kvips_apb_assert_en || (kvips_apb_max_wait == 0))
     kvips_xfer_access |-> (kvips_apb_wait_cnt <= kvips_apb_max_wait))
     else kvips_apb_fail(12, "transfer waited longer than +KVIPS_APB_MAX_WAIT cycles");
+
+  // P13 (APB5 profile, off until armed): PWAKEUP is high whenever PSEL is.
+  // KVIPS masters raise PWAKEUP wakeup_lead_cycles before PSEL and hold it
+  // through the transfer.  Arm this when your requester is expected to do the
+  // same; check the exact wording against your copy of IHI 0024 (APB5).
+  a_pwakeup_with_psel: assert property (@(`APB_CLK) disable iff (!PRESETn || !kvips_apb_assert_en || !kvips_apb_apb5_en || !kvips_apb_wakeup_chk)
+    (|`APB_SIG(PSEL)) |-> `APB_SIG(PWAKEUP))
+    else kvips_apb_fail(13, "PSEL high with PWAKEUP low");
+
+  // P14 (APB5, strict): PAUSER and PWUSER travel with the address and write
+  // data, so they hold steady from SETUP until the transfer completes.
+  a_user_stable: assert property (@(`APB_CLK) disable iff (!PRESETn || !kvips_apb_assert_en || !kvips_apb_apb5_en || !kvips_apb_strict_en)
+    (kvips_xfer_setup || (kvips_xfer_access && !`APB_SIG(PREADY))) |=>
+      ($stable(`APB_SIG(PAUSER)) && $stable(`APB_SIG(PWUSER))))
+    else kvips_apb_fail(14, "PAUSER or PWUSER changed during a transfer");
 
 `undef APB_SIG
 `undef APB_CLK

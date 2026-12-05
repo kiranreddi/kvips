@@ -36,6 +36,10 @@ class apb_cfg #(
   bit          randomize_pstrb    = 1'b0;
   logic [(DATA_W/8)-1:0] default_pstrb = '1;
 
+  // APB5 (protocol = APB_PROTOCOL_APB5)
+  int unsigned wakeup_lead_cycles = 1;   // master: PWAKEUP this many cycles before PSEL
+  logic [`KVIPS_APB_USER_W-1:0] default_buser = '0;  // slave: PBUSER (callbacks may change it)
+
   // Negative testing (master faults; see apb_fault_e).
   apb_fault_e  fault = APB_FAULT_NONE;
 
@@ -58,6 +62,7 @@ class apb_cfg #(
     if ($value$plusargs("APB_PROTOCOL=%s", s)) begin
       if ((s == "APB3") || (s == "apb3")) protocol = APB_PROTOCOL_APB3;
       if ((s == "APB4") || (s == "apb4")) protocol = APB_PROTOCOL_APB4;
+      if ((s == "APB5") || (s == "apb5")) protocol = APB_PROTOCOL_APB5;
     end
     if ($value$plusargs("KVIPS_APB_COV=%d", v)) coverage_enable = (v != 0);
     if ($value$plusargs("KVIPS_COV=%d", v)) coverage_enable = (v != 0);
@@ -66,8 +71,13 @@ class apb_cfg #(
     if ($test$plusargs("KVIPS_APB_TR_RECORD")) tr_record_enable = 1'b1;
   endfunction
 
+  // APB4 features (PPROT, PSTRB): APB4 and APB5.
   function bit is_apb4();
-    return (protocol == APB_PROTOCOL_APB4);
+    return (protocol >= APB_PROTOCOL_APB4);
+  endfunction
+
+  function bit is_apb5();
+    return (protocol == APB_PROTOCOL_APB5);
   endfunction
 
 `ifdef VERILATOR
@@ -89,6 +99,8 @@ class apb_cfg #(
     `uvm_field_int(default_pprot, UVM_DEFAULT)
     `uvm_field_int(randomize_pstrb, UVM_DEFAULT)
     `uvm_field_int(default_pstrb, UVM_DEFAULT)
+    `uvm_field_int(wakeup_lead_cycles, UVM_DEFAULT)
+    `uvm_field_int(default_buser, UVM_DEFAULT)
     `uvm_field_int(monitor_enable, UVM_DEFAULT)
     `uvm_field_int(coverage_enable, UVM_DEFAULT)
     `uvm_field_int(trace_enable, UVM_DEFAULT)

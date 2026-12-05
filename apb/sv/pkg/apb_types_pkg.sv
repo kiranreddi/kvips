@@ -8,7 +8,8 @@ package apb_types_pkg;
 
   typedef enum int unsigned {
     APB_PROTOCOL_APB3 = 3,
-    APB_PROTOCOL_APB4 = 4
+    APB_PROTOCOL_APB4 = 4,
+    APB_PROTOCOL_APB5 = 5   // APB4 plus PWAKEUP and the user signals
   } apb_protocol_e;
 
   typedef enum int unsigned {
@@ -30,7 +31,9 @@ package apb_types_pkg;
     APB_FAULT_MULTI_PSEL      = 8,  // two PSEL bits (needs NSEL > 1)      [P8]
     APB_FAULT_PSTRB_ON_READ   = 9,  // PSTRB active on a read              [P9]
     APB_FAULT_X_PPROT         = 10, // X on PPROT while selected           [P10]
-    APB_FAULT_ZERO_STRB_WRITE = 11  // write with PSTRB all low            [P11]
+    APB_FAULT_ZERO_STRB_WRITE = 11, // write with PSTRB all low            [P11]
+    APB_FAULT_WAKEUP_LOW      = 13, // APB5: PWAKEUP low during a transfer [P13]
+    APB_FAULT_AUSER_CHANGE    = 14  // APB5: PAUSER changes SETUP -> ACCESS [P14]
   } apb_fault_e;
 
 endpackage

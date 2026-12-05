@@ -25,6 +25,14 @@ checks that this rule, and no other, fires.
 | P10 | `a_pprot_known_when_selected` | APB4: PPROT known while selected | on (4-state simulators) |
 | P11 | `a_pstrb_nonzero_on_write` | APB4: a write enables at least one lane (the spec allows none) | on (strict) |
 | P12 | `a_max_wait` | completion within N wait states (profile) | off until armed |
+| P13 | `a_pwakeup_with_psel` | APB5: PWAKEUP high whenever PSEL is high (profile) | off until armed |
+| P14 | `a_user_stable` | APB5: PAUSER and PWUSER stable from SETUP to completion | on in APB5 mode (strict) |
+
+P13 is a KVIPS profile rule. KVIPS masters raise PWAKEUP
+`wakeup_lead_cycles` before PSEL and hold it through the transfer; arm P13
+when your requester should behave the same. Check the exact wake-up wording
+against your copy of the APB5 specification (IHI 0024), which this check has
+not been verified against line by line.
 
 ## Runtime switches
 
@@ -33,10 +41,12 @@ interface in a test's build phase:
 
 - `+KVIPS_APB_ASSERT_OFF` (`kvips_apb_assert_en = 0`): disable all
 - `+KVIPS_APB_ASSERT_KNOWN_OFF` (`kvips_apb_known_en = 0`): disable P7, P10
-- `+KVIPS_APB_ASSERT_STRICT_OFF` (`kvips_apb_strict_en = 0`): disable P4, P8, P11
+- `+KVIPS_APB_ASSERT_STRICT_OFF` (`kvips_apb_strict_en = 0`): disable P4, P8, P11, P14
 - `+KVIPS_APB_PSTRB_ZERO_OK` (`kvips_apb_zero_strb_ok = 1`): allow all-low PSTRB writes
 - `+KVIPS_APB_MAX_WAIT=<n>` (`kvips_apb_max_wait`): arm P12
 - `+APB_PROTOCOL=APB3` (`kvips_apb_apb4_en = 0`): APB4-only rules off
+- `+APB_PROTOCOL=APB5` (`kvips_apb_apb5_en = 1`): APB5 rules P13, P14 on
+- `+KVIPS_APB_WAKEUP_CHECK` (`kvips_apb_wakeup_chk = 1`): arm P13
 - `+KVIPS_APB_EXPECT_RULE=<n>` (`kvips_apb_expect_rule`): negative tests; rule
   Pn prints `KVIPS_EXPECTED_FAIL` instead of an error. Hits per rule are
   counted in `kvips_apb_hits[]`.

@@ -35,14 +35,39 @@ class apb_slave_driver #(
     logic [STRB_W-1:0] strb;
     logic [2:0]        prot;
     bit                slv_err;
+    logic [`KVIPS_APB_USER_W-1:0] auser;
+    logic [`KVIPS_APB_USER_W-1:0] wuser;
   } req_t;
+
+  // APB5: PWUSER stored with each word and returned as PRUSER on reads.
+  logic [`KVIPS_APB_USER_W-1:0] umem[longint unsigned];
 
   req_t pending;
   bit   have_pending;
   int unsigned wait_left;
   bit          completed_last;  // the response went out on the previous edge
 
+  typedef apb_slave_driver#(ADDR_W, DATA_W, NSEL) this_t;
+  typedef apb_slave_cb#(ADDR_W, DATA_W) cb_t;
+  typedef apb_item#(ADDR_W, DATA_W) item_t;
+
   `uvm_component_param_utils(apb_slave_driver#(ADDR_W, DATA_W, NSEL))
+  `uvm_register_cb(this_t, cb_t)
+
+  // Callback view of the pending request.
+  function automatic item_t pending_item();
+    item_t t = item_t::type_id::create("apb_slv_req");
+    t.addr = pending.addr; t.write = pending.write; t.wdata = pending.wdata;
+    t.strb = pending.strb; t.prot = pending.prot; t.slverr = pending.slv_err;
+    t.auser = pending.auser; t.wuser = pending.wuser; t.buser = cfg.default_buser;
+    t.wait_cycles = wait_left;
+    return t;
+  endfunction
+
+  function bit have_cbs();
+    uvm_callback_iter#(this_t, cb_t) it = new(this);
+    return (it.first() != null);
+  endfunction
 
   function new(string name, uvm_component parent);
     super.new(name, parent);
@@ -97,6 +122,8 @@ class apb_slave_driver #(
     vif.PREADY  <= 1'b1;
     vif.PSLVERR <= 1'b0;
     vif.PRDATA  <= '0;
+    vif.PRUSER  <= '0;
+    vif.PBUSER  <= '0;
   endtask
 
   task automatic wait_reset_release();
@@ -114,6 +141,8 @@ class apb_slave_driver #(
     pending.prot  = `APB_S_CB.PPROT;
     pending.strb  = cfg.is_apb4() ? `APB_S_CB.PSTRB : '1;
     pending.slv_err = should_slverr(`APB_S_CB.PADDR);
+    pending.auser = cfg.is_apb5() ? `APB_S_CB.PAUSER : '0;
+    pending.wuser = cfg.is_apb5() ? `APB_S_CB.PWUSER : '0;
     have_pending = 1;
 
     if (cfg.allow_wait_states && (cfg.max_wait_cycles != 0)) begin
@@ -124,17 +153,47 @@ class apb_slave_driver #(
     end else begin
       wait_left = 0;
     end
+
+    if (have_cbs()) begin
+      item_t t = pending_item();
+      `uvm_do_callbacks(this_t, cb_t, setup_seen(this, t))
+      pending.slv_err = t.slverr;
+      wait_left = t.wait_cycles;
+    end
   endtask
 
   task automatic respond_access();
     longint unsigned wi;
     logic [DATA_W-1:0] old_d;
     logic [DATA_W-1:0] new_d;
+    logic [`KVIPS_APB_USER_W-1:0] ru, bu;
 
     vif.PSLVERR <= pending.slv_err;
 
     wi = word_idx(pending.addr);
     old_d = mem.exists(wi) ? mem[wi] : '0;
+    ru = umem.exists(wi) ? umem[wi] : '0;
+    bu = cfg.default_buser;
+
+    if (have_cbs()) begin
+      item_t t = pending_item();
+      t.rdata = old_d;
+      t.ruser = ru;
+      `uvm_do_callbacks(this_t, cb_t, pre_respond(this, t))
+      pending.slv_err = t.slverr;
+      vif.PSLVERR <= t.slverr;
+      if (!pending.write) begin
+        old_d = t.rdata;
+        ru = t.ruser;
+      end
+      bu = t.buser;
+    end
+
+    if (cfg.is_apb5()) begin
+      vif.PBUSER <= bu;
+      vif.PRUSER <= pending.write ? '0 : ru;
+      if (pending.write) umem[wi] = pending.wuser;
+    end
 
     if (pending.write) begin
       // Model choice: even when PSLVERR is asserted, a slave may still have side

@@ -1,4 +1,4 @@
-# APB verification plan (APB3 and APB4).
+# APB verification plan (APB3, APB4 and the APB5 signals).
 #
 # Every rule names the assertion that checks it, the coverage bins that show
 # the scenario happened, the tests that exercise it, and the negative test
@@ -6,10 +6,10 @@
 # name below exists in the sources listed here; CI runs it on every push.
 
 protocol: apb
-spec: AMBA APB Protocol Specification (APB3, APB4)
+spec: AMBA APB Protocol Specification (APB3, APB4, APB5 wake-up and user signals)
 assertions_file: apb/sv/assertions/apb_if_sva.svh
 coverage_file: apb/sv/uvm/apb_monitor.svh
-tests_files: [apb/examples/uvm_back2back/sim/tests_questa.list, apb/examples/uvm_dut/sim/tests_questa.list]
+tests_files: [apb/examples/uvm_back2back/sim/tests_questa.list, apb/examples/uvm_dut/sim/tests_questa.list, apb/examples/uvm_master_dut/sim/tests_questa.list]
 
 rules:
   - id: P1
@@ -111,6 +111,22 @@ rules:
     tests: [apb_b2b_max_wait_pass_test]
     negative: apb_neg_p12_max_wait_test
 
+  - id: P13
+    title: APB5: PWAKEUP is high whenever PSEL is high
+    spec_ref: APB5 wake-up signalling (KVIPS profile; off until armed)
+    assertion: a_pwakeup_with_psel
+    coverage: [dir]
+    tests: [apb_b2b_apb5_test, apb_b2b_apb5_continuous_test]
+    negative: apb_neg_p13_wakeup_low_test
+
+  - id: P14
+    title: APB5: PAUSER and PWUSER stay stable from SETUP to completion
+    spec_ref: APB5 user signalling
+    assertion: a_user_stable
+    coverage: [wait]
+    tests: [apb_b2b_apb5_test, apb_b2b_apb5_continuous_test]
+    negative: apb_neg_p14_auser_change_test
+
 features:
   - id: F1
     title: Zero to eight-plus wait states, reads and writes
@@ -141,3 +157,11 @@ features:
     title: Coverage closure at 100% on the back-to-back bench
     coverage: []
     tests: [apb_b2b_coverage_test]
+
+  - id: F7
+    title: Callback hooks on master, slave and monitor
+    tests: [apb_b2b_callback_test]
+
+  - id: F8
+    title: KVIPS slave agent answering an RTL APB master (wait states, PSLVERR, PSEL held, corrupted reads)
+    tests: [apb_mdut_smoke_test, apb_mdut_wait_state_test, apb_mdut_back_to_back_test, apb_mdut_slverr_test, apb_mdut_corrupt_read_test, apb_mdut_random_test]
