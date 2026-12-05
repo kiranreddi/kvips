@@ -1,0 +1,11 @@
++incdir+common/sv
++incdir+axi4/sv/uvm
++incdir+axi4/sv/assertions
+axi4/sv/if/axi4_if.sv
+axi4/sv/pkg/axi4_types_pkg.sv
+common/sv/cov/kvips_cov_pkg.sv
+axi4/sv/pkg/axi4_uvm_pkg.sv
+axi4/examples/uvm_master_dut/tb/dut/axi4_seq_master.sv
+axi4/examples/uvm_master_dut/tb/axi4_mdut_ctrl_if.sv
+axi4/examples/uvm_master_dut/tb/tb_pkg.sv
+axi4/examples/uvm_master_dut/tb/top.sv

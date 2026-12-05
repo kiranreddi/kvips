@@ -46,6 +46,11 @@ All notable changes to KVIPS. Dates are release dates; the format follows
   bursts, wait states, ERROR counting including mid-burst and
   callback-chosen errors, corrupted reads caught by the RTL checker, random
   runs). Runs in the AHB DUT CI job.
+- AXI4 master-DUT example (`axi4/examples/uvm_master_dut/`): the KVIPS slave
+  agent answers a synthesizable RTL AXI4 manager with up to four bursts in
+  flight on separate IDs, with twelve tests (outstanding IDs, reordered B,
+  interleaved R, back-pressure, 4 KB split, error counting, corrupted reads,
+  random runs). Runs in the AXI4 DUT CI job.
 - Package manifests: a FuseSoC core per VIP (`kvips:vip:<protocol>`, plus
   `kvips:vip:common`) and a root `Bender.yml`. `scripts/check_packages.py`
   and a CI job check that every named file exists and every VIP source is

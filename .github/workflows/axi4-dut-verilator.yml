@@ -38,9 +38,18 @@ jobs:
           export VERILATOR_JOBS=$(nproc)
           ./regress_verilator.sh
 
+      - name: Run AXI4 Master-DUT Regressions (KVIPS slave vs RTL master)
+        run: |
+          cd axi4/examples/uvm_master_dut/sim
+          chmod +x run_verilator.sh regress_verilator.sh
+          export VERILATOR_JOBS=$(nproc)
+          ./regress_verilator.sh
+
       - name: Archive Results
         if: always()
         uses: actions/upload-artifact@v7
         with:
           name: axi4-dut-verilator-results
-          path: axi4/examples/uvm_dut/sim/out/verilator/
+          path: |
+            axi4/examples/uvm_dut/sim/out/verilator/
+            axi4/examples/uvm_master_dut/sim/out/verilator/
