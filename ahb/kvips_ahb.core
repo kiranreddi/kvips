@@ -1,0 +1,29 @@
+CAPI=2:
+name: kvips:vip:ahb:0.2.0
+description: "KVIPS AMBA AHB-Lite/AHB UVM VIP (needs UVM (IEEE 1800.2) from the simulator)"
+
+filesets:
+  files_sv:
+    depend: [kvips:vip:common]
+    files:
+      - sv/assertions/ahb_if_sva.svh: {is_include_file: true}
+      - sv/uvm/ahb_agent.svh: {is_include_file: true}
+      - sv/uvm/ahb_cfg.svh: {is_include_file: true}
+      - sv/uvm/ahb_env.svh: {is_include_file: true}
+      - sv/uvm/ahb_master_driver.svh: {is_include_file: true}
+      - sv/uvm/ahb_monitor.svh: {is_include_file: true}
+      - sv/uvm/ahb_reg_adapter.svh: {is_include_file: true}
+      - sv/uvm/ahb_scoreboard.svh: {is_include_file: true}
+      - sv/uvm/ahb_sequencer.svh: {is_include_file: true}
+      - sv/uvm/ahb_sequences.svh: {is_include_file: true}
+      - sv/uvm/ahb_slave_driver.svh: {is_include_file: true}
+      - sv/uvm/ahb_transaction.svh: {is_include_file: true}
+      - sv/uvm/ahb_txn_logger.svh: {is_include_file: true}
+      - sv/if/ahb_if.sv
+      - sv/pkg/ahb_types_pkg.sv
+      - sv/pkg/ahb_uvm_pkg.sv
+    file_type: systemVerilogSource
+
+targets:
+  default:
+    filesets: [files_sv]

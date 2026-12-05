@@ -1,0 +1,45 @@
+name: Package Check
+
+on:
+  push:
+    branches: [ main, develop ]
+    paths:
+      - '*/kvips_*.core'
+      - 'Bender.yml'
+      - '*/sv/**'
+      - 'common/sv/**'
+      - 'scripts/check_packages.py'
+      - '.github/workflows/package-check.yml'
+  pull_request:
+    branches: [ main ]
+    paths:
+      - '*/kvips_*.core'
+      - 'Bender.yml'
+      - '*/sv/**'
+      - 'common/sv/**'
+      - 'scripts/check_packages.py'
+      - '.github/workflows/package-check.yml'
+  workflow_dispatch:
+
+jobs:
+  packages:
+    name: FuseSoC cores and Bender manifest resolve
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v7
+
+      - name: Every packaged file exists, every VIP source is packaged
+        run: python3 scripts/check_packages.py
+
+      - name: FuseSoC lists all six cores
+        run: |
+          set -euo pipefail
+          python3 -m pip install --quiet fusesoc
+          mkdir -p /tmp/fs && cd /tmp/fs
+          fusesoc library add kvips "$GITHUB_WORKSPACE" --sync-type local
+          fusesoc core list | tee cores.txt
+          for c in common apb ahb axi4 axi4_lite axi4_stream; do
+            grep -q "kvips:vip:${c}:0.2.0" cores.txt
+          done

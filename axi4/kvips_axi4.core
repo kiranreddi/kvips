@@ -1,0 +1,32 @@
+CAPI=2:
+name: kvips:vip:axi4:0.2.0
+description: "KVIPS AMBA AXI4 UVM VIP (needs UVM (IEEE 1800.2) from the simulator)"
+
+filesets:
+  files_sv:
+    depend: [kvips:vip:common]
+    files:
+      - sv/assertions/axi4_assertions_macros.svh: {is_include_file: true}
+      - sv/assertions/axi4_if_sva.svh: {is_include_file: true}
+      - sv/uvm/axi4_agent.svh: {is_include_file: true}
+      - sv/uvm/axi4_base_test.svh: {is_include_file: true}
+      - sv/uvm/axi4_cfg.svh: {is_include_file: true}
+      - sv/uvm/axi4_env.svh: {is_include_file: true}
+      - sv/uvm/axi4_master_driver.svh: {is_include_file: true}
+      - sv/uvm/axi4_monitor.svh: {is_include_file: true}
+      - sv/uvm/axi4_protocol_checker.svh: {is_include_file: true}
+      - sv/uvm/axi4_reg_adapter.svh: {is_include_file: true}
+      - sv/uvm/axi4_scoreboard.svh: {is_include_file: true}
+      - sv/uvm/axi4_sequencer.svh: {is_include_file: true}
+      - sv/uvm/axi4_sequences.svh: {is_include_file: true}
+      - sv/uvm/axi4_slave_driver.svh: {is_include_file: true}
+      - sv/uvm/axi4_transaction.svh: {is_include_file: true}
+      - sv/uvm/axi4_txn_logger.svh: {is_include_file: true}
+      - sv/if/axi4_if.sv
+      - sv/pkg/axi4_types_pkg.sv
+      - sv/pkg/axi4_uvm_pkg.sv
+    file_type: systemVerilogSource
+
+targets:
+  default:
+    filesets: [files_sv]

@@ -48,6 +48,8 @@ KVIPS is an open-source SystemVerilog UVM verification IP suite for AMBA protoco
 | **AXI4 Full** | DUT-validated | v0.1 | AXI4 master/slave agents, assertions, scoreboard, and an executable RTL-DUT flow; commercial evidence gate plus back-to-back Verilator CI | [📖 AXI4 VIP Guide](https://kiranreddi.github.io/kvips/vips/axi4/) |
 | **APB** | DUT-validated | v0.1 | APB3/APB4 agents and an executable APB4 RTL-DUT flow; commercial evidence gate plus back-to-back/DUT Verilator CI | [📖 APB VIP Guide](https://kiranreddi.github.io/kvips/docs/apb-vip/) |
 | **AHB** | DUT-validated | v0.1 | AHB-Lite/Full agents, bursts, wait states, assertions, and a six-test synthesizable RAM DUT gate; multi-master fabric remains pending | [📖 AHB VIP Guide](https://kiranreddi.github.io/kvips/docs/ahb-vip/) |
+| **AXI4-Lite** | DUT bench on Verilator | v0.2 | AXI4-Lite master/slave agents, SVA rules L1-L12 with negative tests, coverage closure, back-to-back and RTL-DUT benches | [README](axi4_lite/README.md) |
+| **AXI4-Stream** | DUT bench on Verilator | v0.2 | AXI4-Stream master/slave agents, SVA rules S1-S7 with negative tests, coverage closure, back-to-back and RTL-DUT benches | [README](axi4_stream/README.md) |
 | **PCIe** | 📋 Planned | - | PCIe Gen3/Gen4/Gen5 with TLP generation | - |
 | **USB 3.x** | 📋 Planned | - | USB 3.0/3.1/3.2 protocol layers | - |
 
@@ -121,6 +123,24 @@ cd kvips
 
 # Run commands from the repository root; each protocol has its own examples directory
 ```
+
+### Use KVIPS from a package manager
+
+Each VIP ships a [FuseSoC](https://github.com/olofk/fusesoc) core
+(`<protocol>/kvips_<protocol>.core`, named `kvips:vip:<protocol>`, all
+depending on `kvips:vip:common`), and the repository root has a
+[Bender](https://github.com/pulp-platform/bender) manifest (`Bender.yml`,
+sources under the `simulation` target). Both list the interface, the types
+package and the UVM package of every VIP; UVM itself comes from your
+simulator.
+
+```bash
+fusesoc library add kvips /path/to/kvips --sync-type local
+fusesoc core list            # kvips:vip:apb, ahb, axi4, axi4_lite, axi4_stream, common
+```
+
+`scripts/check_packages.py` (run in CI) fails if a core or `Bender.yml`
+names a missing file or leaves a VIP source out.
 
 ### Run Your First Test (Questa)
 

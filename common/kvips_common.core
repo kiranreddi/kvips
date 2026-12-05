@@ -1,0 +1,15 @@
+CAPI=2:
+name: kvips:vip:common:0.2.0
+description: "KVIPS shared SystemVerilog: portable coverage package and macros"
+
+filesets:
+  files_sv:
+    files:
+      - sv/kvips_macros.svh: {is_include_file: true}
+      - sv/kvips_wave_dump.svh: {is_include_file: true}
+      - sv/cov/kvips_cov_pkg.sv
+    file_type: systemVerilogSource
+
+targets:
+  default:
+    filesets: [files_sv]

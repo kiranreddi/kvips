@@ -1,0 +1,27 @@
+CAPI=2:
+name: kvips:vip:axi4_lite:0.2.0
+description: "KVIPS AMBA AXI4-Lite UVM VIP (needs UVM (IEEE 1800.2) from the simulator)"
+
+filesets:
+  files_sv:
+    depend: [kvips:vip:common]
+    files:
+      - sv/assertions/axi4_lite_if_sva.svh: {is_include_file: true}
+      - sv/uvm/axi4_lite_agent.svh: {is_include_file: true}
+      - sv/uvm/axi4_lite_callbacks.svh: {is_include_file: true}
+      - sv/uvm/axi4_lite_cfg.svh: {is_include_file: true}
+      - sv/uvm/axi4_lite_master_driver.svh: {is_include_file: true}
+      - sv/uvm/axi4_lite_monitor.svh: {is_include_file: true}
+      - sv/uvm/axi4_lite_reg_adapter.svh: {is_include_file: true}
+      - sv/uvm/axi4_lite_scoreboard.svh: {is_include_file: true}
+      - sv/uvm/axi4_lite_sequences.svh: {is_include_file: true}
+      - sv/uvm/axi4_lite_slave_driver.svh: {is_include_file: true}
+      - sv/uvm/axi4_lite_transaction.svh: {is_include_file: true}
+      - sv/if/axi4_lite_if.sv
+      - sv/pkg/axi4_lite_types_pkg.sv
+      - sv/pkg/axi4_lite_uvm_pkg.sv
+    file_type: systemVerilogSource
+
+targets:
+  default:
+    filesets: [files_sv]
