@@ -22,6 +22,7 @@ on:
       - '**.vh'
       - 'scripts/lint-verilator.sh'
       - 'common/sv/lint/**'
+  workflow_dispatch:
 
 jobs:
   verilator-lint:
@@ -30,7 +31,7 @@ jobs:
 
     steps:
       - name: Checkout Repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Setup Verilator
         uses: ./.github/actions/setup-verilator

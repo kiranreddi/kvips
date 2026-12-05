@@ -16,6 +16,7 @@ on:
       - 'Gemfile'
       - 'Gemfile.lock'
       - 'index.md'
+      - '_data/**'
       - '_layouts/**'
       - 'assets/**'
       - 'pages/**'
@@ -28,6 +29,7 @@ on:
       - 'Gemfile'
       - 'Gemfile.lock'
       - 'index.md'
+      - '_data/**'
       - '_layouts/**'
       - 'assets/**'
       - 'pages/**'
@@ -49,18 +51,18 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Setup Ruby
         uses: ruby/setup-ruby@v1
         with:
-          ruby-version: '3.1'
+          ruby-version: '3.3'
           bundler-cache: true
           cache-version: 0
 
       - name: Setup Pages
         id: pages
-        uses: actions/configure-pages@v5
+        uses: actions/configure-pages@v6
 
       - name: Build with Jekyll
         run: bundle exec jekyll build --baseurl "${{ steps.pages.outputs.base_path }}"
@@ -68,12 +70,12 @@ jobs:
           JEKYLL_ENV: production
 
       - name: Upload artifact
-        uses: actions/upload-pages-artifact@v3
+        uses: actions/upload-pages-artifact@v5
         with:
           path: _site
 
   deploy:
-    if: github.event_name != 'pull_request'
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
     name: Deploy
     environment:
       name: github-pages
@@ -83,4 +85,4 @@ jobs:
     steps:
       - name: Deploy to GitHub Pages
         id: deployment
-        uses: actions/deploy-pages@v4
+        uses: actions/deploy-pages@v5
