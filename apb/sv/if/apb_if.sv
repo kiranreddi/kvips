@@ -59,8 +59,9 @@ interface apb_if #(
   modport mon    (clocking cb_mon, input PCLK, input PRESETn);
 `endif
 
-  // Optional assertions (bound into the interface for portability)
-`ifndef VERILATOR
+  // Assertions run on every simulator, Verilator included (with --assert).
+  // Define KVIPS_APB_NO_ASSERTIONS to leave them out.
+`ifndef KVIPS_APB_NO_ASSERTIONS
   `include "apb_if_sva.svh"
 `endif
 

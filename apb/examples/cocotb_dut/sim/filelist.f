@@ -7,6 +7,7 @@ common/cocotb/sv/kvips_cocotb_bridge_if.sv
 common/cocotb/sv/kvips_cocotb_dpi_pkg.sv
 apb/sv/if/apb_if.sv
 apb/sv/pkg/apb_types_pkg.sv
+common/sv/cov/kvips_cov_pkg.sv
 apb/sv/pkg/apb_uvm_pkg.sv
 apb/examples/cocotb_dut/tb/dut/apb_ram_slave.sv
 apb/examples/cocotb_dut/tb/tb_pkg.sv

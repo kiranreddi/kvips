@@ -40,6 +40,7 @@ class apb_slave_driver #(
   req_t pending;
   bit   have_pending;
   int unsigned wait_left;
+  bit          completed_last;  // the response went out on the previous edge
 
   `uvm_component_param_utils(apb_slave_driver#(ADDR_W, DATA_W, NSEL))
 
@@ -160,27 +161,45 @@ class apb_slave_driver #(
         drive_idle();
         have_pending = 0;
         wait_left = 0;
+        completed_last = 0;
         continue;
       end
 
       // Setup observed
       if ((|`APB_S_CB.PSEL) && (`APB_S_CB.PENABLE === 1'b0)) begin
         capture_setup();
-        // Response (PRDATA/PSLVERR) is only valid/meaningful in the ACCESS phase.
-        // Keep PSLVERR low in setup; respond_access() will drive the real response
-        // on the completion cycle in ACCESS.
-        vif.PREADY  <= 1'b0;
-        vif.PSLVERR <= 1'b0;
-        vif.PRDATA  <= '0;
+        // Outputs driven here are seen in the first ACCESS cycle.  With no
+        // wait states the response goes out now, so the transfer completes
+        // in that first ACCESS cycle (zero wait states).  Otherwise PREADY
+        // stays low for exactly wait_left ACCESS cycles.
+        if (wait_left == 0) begin
+          vif.PREADY <= 1'b1;
+          respond_access();
+          have_pending = 0;
+          completed_last = 1;
+        end else begin
+          completed_last = 0;
+          vif.PREADY  <= 1'b0;
+          vif.PSLVERR <= 1'b0;
+          vif.PRDATA  <= '0;
+          wait_left--;
+        end
         continue;
       end
 
       // Access phase
       if ((|`APB_S_CB.PSEL) && (`APB_S_CB.PENABLE === 1'b1)) begin
         if (!have_pending) begin
-          // Defensive: recover by treating current cycle as pending.
+          if (completed_last) begin
+            // The completion cycle the master samples: hold the response.
+            completed_last = 0;
+            continue;
+          end
+          // Defensive: ACCESS without a SETUP (a protocol error the SVA
+          // reports); serve it so the master does not hang.
           capture_setup();
         end
+        completed_last = 0;
 
         // Stall for wait_left cycles with PREADY low, then complete with PREADY high.
         if (wait_left > 0) begin
@@ -191,8 +210,10 @@ class apb_slave_driver #(
           vif.PREADY <= 1'b1;
           respond_access();
           have_pending = 0;
+          completed_last = 1;
         end
       end else begin
+        completed_last = 0;
         // Idle: keep ready high, error low.
         vif.PREADY  <= 1'b1;
         vif.PSLVERR <= 1'b0;

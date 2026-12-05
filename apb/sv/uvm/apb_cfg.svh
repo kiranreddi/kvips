@@ -36,6 +36,9 @@ class apb_cfg #(
   bit          randomize_pstrb    = 1'b0;
   logic [(DATA_W/8)-1:0] default_pstrb = '1;
 
+  // Negative testing (master faults; see apb_fault_e).
+  apb_fault_e  fault = APB_FAULT_NONE;
+
   // Monitor / checks
   bit monitor_enable   = 1'b1;
   bit coverage_enable  = 1'b0;

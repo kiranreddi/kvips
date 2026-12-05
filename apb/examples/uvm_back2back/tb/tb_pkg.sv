@@ -280,6 +280,178 @@ package tb_pkg;
     endtask
   endclass
 
+  // Coverage closure: every bin of the portable model.  100% in APB4 mode;
+  // APB3 mode declares no PSTRB/PPROT bins, so the same goal applies.
+  class apb_b2b_coverage_test extends apb_b2b_base_test;
+    `uvm_component_utils(apb_b2b_coverage_test)
+    function new(string name, uvm_component parent); super.new(name, parent); endfunction
+    virtual function void post_build_cfg();
+      m_cfg.coverage_enable = 1'b1;
+      m_cfg.randomize_pprot = 1'b1;
+      m_cfg.randomize_pstrb = 1'b0;
+      s_cfg.allow_wait_states = 1'b1;
+      s_cfg.min_wait_cycles = 0;
+      s_cfg.max_wait_cycles = 10;
+      s_cfg.slverr_enable = 1'b1;
+      s_cfg.slverr_pct = 100;
+      s_cfg.slverr_start = 16'h0F00;
+      s_cfg.slverr_end   = 16'h0FFF;
+      uvm_config_db#(bit)::set(this, "sb", "enable", 1'b0);
+    endfunction
+    function void end_of_elaboration_phase(uvm_phase phase);
+      super.end_of_elaboration_phase(phase);
+      env.agents[0].monitor.kcov.goal = 100.0;
+      // All-low PSTRB writes are legal APB4; this test sends some.
+      vif.kvips_apb_zero_strb_ok = 1'b1;
+    endfunction
+    task run_phase(uvm_phase phase);
+      apb_sequencer#(ADDR_W, DATA_W) seqr;
+      apb_random_stress_seq#(ADDR_W, DATA_W) seq;
+      phase.raise_objection(this);
+      seqr = env.get_master_sequencer(0);
+      // Phase 1: wait states and errors, idle cycles between transfers.
+      seq = new("cov_waits");
+      seq.num_txns = 400;
+      seq.span_bytes = 4096;
+      seq.enable_apb4 = m_cfg.is_apb4();
+      seq.allow_zero_strobes = 1'b1;
+      seq.start(seqr);
+      // Phase 2: no wait states, PSEL held: back-to-back transfers.
+      s_cfg.max_wait_cycles = 0;
+      m_cfg.drop_psel_between = 1'b0;
+      seq = new("cov_b2b");
+      seq.num_txns = 200;
+      seq.enable_apb4 = m_cfg.is_apb4();
+      seq.allow_zero_strobes = 1'b1;
+      seq.start(seqr);
+      phase.drop_objection(this);
+    endtask
+  endclass
+
+  //----------------------------------------------------------------------------
+  // Negative tests: one deliberate violation each.  A test passes only if its
+  // own assertion fires and no other does.
+  //----------------------------------------------------------------------------
+  class apb_neg_base_test extends apb_b2b_base_test;
+    `uvm_component_utils(apb_neg_base_test)
+    int unsigned rule;
+    apb_fault_e  fault = APB_FAULT_NONE;
+    bit          x_fault;     // needs a 4-state simulator
+    bit          needs_nsel2; // needs NSEL > 1
+    int unsigned min_wait = 2;
+    int unsigned max_wait = 4;
+    function new(string name, uvm_component parent); super.new(name, parent); endfunction
+
+    function bit not_applicable(output string why);
+      why = "";
+`ifdef VERILATOR
+      if (x_fault) why = "checks X/Z values; Verilator is 2-state, so this fault cannot be seen here. Run on a 4-state simulator.";
+`endif
+      if (needs_nsel2 && (NSEL < 2)) why = "needs an interface with more than one PSEL (this bench has NSEL=1).";
+      return (why != "");
+    endfunction
+
+    virtual function void post_build_cfg();
+      string why;
+      if (!not_applicable(why)) m_cfg.fault = fault;
+      s_cfg.allow_wait_states = 1'b1;
+      s_cfg.min_wait_cycles = min_wait;
+      s_cfg.max_wait_cycles = max_wait;
+      uvm_config_db#(bit)::set(this, "sb", "enable", 1'b0);
+    endfunction
+
+    function void end_of_elaboration_phase(uvm_phase phase);
+      super.end_of_elaboration_phase(phase);
+      vif.kvips_apb_expect_rule = rule;
+    endfunction
+
+    task run_phase(uvm_phase phase);
+      apb_random_stress_seq#(ADDR_W, DATA_W) seq;
+      phase.raise_objection(this);
+      seq = new("neg");
+      seq.num_txns = 20;
+      seq.enable_apb4 = m_cfg.is_apb4();
+      seq.start(env.get_master_sequencer(0));
+      repeat (10) @(posedge vif.PCLK);
+      phase.drop_objection(this);
+    endtask
+
+    function void check_phase(uvm_phase phase);
+      string why;
+      super.check_phase(phase);
+      if (not_applicable(why)) begin
+        `uvm_info("APB_NEG", $sformatf("P%0d %s", rule, why), UVM_LOW)
+        return;
+      end
+      if (vif.kvips_apb_hits[rule] == 0)
+        `uvm_error("APB_NEG", $sformatf("%s did not trip assertion P%0d", fault.name(), rule))
+      else
+        `uvm_info("APB_NEG", $sformatf("%s tripped P%0d %0d time(s), as expected", fault.name(), rule,
+                                       vif.kvips_apb_hits[rule]), UVM_LOW)
+      for (int i = 0; i < 16; i++)
+        if ((i != rule) && (vif.kvips_apb_hits[i] != 0))
+          `uvm_error("APB_NEG", $sformatf("%s also tripped P%0d", fault.name(), i))
+    endfunction
+  endclass
+
+`define APB_NEG_TEST(NAME, RULE, FAULT, XF, NS2) \
+  class NAME extends apb_neg_base_test; \
+    `uvm_component_utils(NAME) \
+    function new(string name, uvm_component parent); \
+      super.new(name, parent); \
+      rule = RULE; fault = FAULT; x_fault = XF; needs_nsel2 = NS2; \
+    endfunction \
+  endclass
+
+  `APB_NEG_TEST(apb_neg_p1_penable_no_psel_test,  1,  APB_FAULT_PENABLE_NO_PSEL, 0, 0)
+  `APB_NEG_TEST(apb_neg_p2_skip_setup_test,       2,  APB_FAULT_SKIP_SETUP,      0, 0)
+  `APB_NEG_TEST(apb_neg_p3_setup_abort_test,      3,  APB_FAULT_SETUP_ABORT,     0, 0)
+  `APB_NEG_TEST(apb_neg_p4_wait_change_test,      4,  APB_FAULT_WAIT_CHANGE,     0, 0)
+  `APB_NEG_TEST(apb_neg_p5_setup_change_test,     5,  APB_FAULT_SETUP_CHANGE,    0, 0)
+  `APB_NEG_TEST(apb_neg_p6_penable_stuck_test,    6,  APB_FAULT_PENABLE_STUCK,   0, 0)
+  `APB_NEG_TEST(apb_neg_p7_x_ctrl_test,           7,  APB_FAULT_X_CTRL,          1, 0)
+  `APB_NEG_TEST(apb_neg_p8_multi_psel_test,       8,  APB_FAULT_MULTI_PSEL,      0, 1)
+  `APB_NEG_TEST(apb_neg_p9_pstrb_on_read_test,    9,  APB_FAULT_PSTRB_ON_READ,   0, 0)
+  `APB_NEG_TEST(apb_neg_p10_x_pprot_test,         10, APB_FAULT_X_PPROT,         1, 0)
+  `APB_NEG_TEST(apb_neg_p11_zero_strb_write_test, 11, APB_FAULT_ZERO_STRB_WRITE, 0, 0)
+
+  // P12: arm a 3-cycle wait limit, then make the slave wait 5 to 8 cycles.
+  class apb_neg_p12_max_wait_test extends apb_neg_base_test;
+    `uvm_component_utils(apb_neg_p12_max_wait_test)
+    function new(string name, uvm_component parent);
+      super.new(name, parent);
+      rule = 12; min_wait = 5; max_wait = 8;
+    endfunction
+    function void end_of_elaboration_phase(uvm_phase phase);
+      super.end_of_elaboration_phase(phase);
+      vif.kvips_apb_max_wait = 3;
+    endfunction
+  endclass
+
+  // P12 armed on traffic that meets it stays quiet.
+  class apb_b2b_max_wait_pass_test extends apb_b2b_base_test;
+    `uvm_component_utils(apb_b2b_max_wait_pass_test)
+    function new(string name, uvm_component parent); super.new(name, parent); endfunction
+    virtual function void post_build_cfg();
+      s_cfg.allow_wait_states = 1'b1;
+      s_cfg.min_wait_cycles = 0;
+      s_cfg.max_wait_cycles = 4;
+    endfunction
+    function void end_of_elaboration_phase(uvm_phase phase);
+      super.end_of_elaboration_phase(phase);
+      vif.kvips_apb_max_wait = 4;
+    endfunction
+    task run_phase(uvm_phase phase);
+      apb_random_stress_seq#(ADDR_W, DATA_W) seq;
+      phase.raise_objection(this);
+      seq = new("maxw");
+      seq.num_txns = 200;
+      seq.enable_apb4 = m_cfg.is_apb4();
+      seq.start(env.get_master_sequencer(0));
+      phase.drop_objection(this);
+    endtask
+  endclass
+
   class apb_b2b_random_stress_test extends apb_b2b_base_test;
     `uvm_component_utils(apb_b2b_random_stress_test)
     function new(string name, uvm_component parent); super.new(name, parent); endfunction

@@ -34,6 +34,11 @@ class apb_monitor #(
   longint unsigned sum_rd;
   longint unsigned sum_err;
 
+  // Portable coverage (every simulator, Verilator included).
+  kvips_cov_pkg::kvips_cov_model kcov;
+  bit              have_done;
+  bit              idle_since_done; // a cycle with PSEL low since the last completion
+
   // Wait-state tracking
   bit          in_access;
   int unsigned cur_wait;
@@ -103,6 +108,9 @@ class apb_monitor #(
     if (vif == null) `uvm_fatal(RID, "cfg.vif is null")
 `endif
     cfg.apply_plusargs();
+    kcov = kvips_cov_pkg::kvips_cov_model::type_id::create({get_parent().get_name(), "_apb_cov"});
+    kcov.configure();
+    build_kcov();
 
     sum_wr = 0;
     sum_rd = 0;
@@ -110,6 +118,40 @@ class apb_monitor #(
     in_access = 0;
     cur_wait = 0;
     cur_tr = null;
+  endfunction
+
+  function void build_kcov();
+    string dirs[$];
+    string resps[$];
+    dirs  = '{"read", "write"};
+    resps = '{"okay", "slverr"};
+    kcov.add_bins("dir", dirs);
+    kcov.add_bins("wait", '{"0", "1", "2_3", "4_7", "8_plus"});
+    kcov.add_bins("resp", resps);
+    kcov.add_cross("dir_x_resp", dirs, resps);
+    kcov.add_bins("back_to_back", '{"yes"});
+    if (NSEL > 1) for (int i = 0; i < NSEL; i++) kcov.add_bin("psel", $sformatf("sel%0d", i));
+    if (cfg.is_apb4()) begin
+      kcov.add_bins("pstrb", '{"none", "single", "partial", "full"});
+      kcov.add_range("pprot", 8);
+    end
+    kcov.add_cp("reset_in_flight", 0);
+    kcov.add_bins("reset_in_flight", '{"yes"});
+  endfunction
+
+  function void sample_kcov(item_t tr, bit b2b, logic [NSEL-1:0] sel);
+    string d;
+    d = tr.write ? "write" : "read";
+    kcov.hit("dir", d);
+    kcov.hit("wait", kvips_cov_pkg::kvips_cov_wait_bin(tr.wait_cycles));
+    kcov.hit("resp", tr.slverr ? "slverr" : "okay");
+    kcov.hit_cross("dir_x_resp", d, tr.slverr ? "slverr" : "okay");
+    if (b2b) kcov.hit("back_to_back", "yes");
+    if (NSEL > 1) for (int i = 0; i < NSEL; i++) if (sel[i]) kcov.hit("psel", $sformatf("sel%0d", i));
+    if (cfg.is_apb4()) begin
+      if (tr.write) kcov.hit("pstrb", kvips_cov_pkg::kvips_cov_strb_bin($countones(tr.strb), STRB_W));
+      kcov.hit("pprot", $sformatf("%0d", tr.prot));
+    end
   endfunction
 
   function automatic void maybe_record(item_t tr, string label);
@@ -140,11 +182,15 @@ class apb_monitor #(
       `APB_MON_EVT;
 
       if (vif.PRESETn !== 1'b1) begin
+        if (in_access && cfg.coverage_enable) kcov.hit("reset_in_flight", "yes");
+        have_done = 0;
         in_access = 0;
         cur_wait = 0;
         cur_tr = null;
         continue;
       end
+
+      if (!(|`APB_MON_CB.PSEL)) idle_since_done = 1;
 
       // Setup phase seen: allocate a new transaction.
       if ((|`APB_MON_CB.PSEL) && (`APB_MON_CB.PENABLE === 1'b0)) begin
@@ -199,6 +245,12 @@ class apb_monitor #(
             cov.sample(is_apb4, cur_tr.write, cur_tr.wait_cycles, cur_tr.slverr, strb_pop, cur_tr.prot);
           end
 `endif
+          // Back to back: PSEL stayed high from the last completion to this
+          // one (no IDLE state in between).
+          if (cfg.coverage_enable)
+            sample_kcov(cur_tr, have_done && !idle_since_done, `APB_MON_CB.PSEL);
+          have_done = 1;
+          idle_since_done = 0;
           maybe_record(cur_tr, cur_tr.write ? "apb_write" : "apb_read");
           ap.write(cur_tr);
           if (cfg.trace_enable) `uvm_info(RID, {"MON txn:\n", cur_tr.sprint()}, UVM_LOW)
@@ -217,6 +269,7 @@ class apb_monitor #(
     `uvm_info(RID,
       $sformatf("APB summary: wr=%0d rd=%0d err=%0d", sum_wr, sum_rd, sum_err),
       UVM_LOW)
+    if (cfg.coverage_enable) kcov.report_check(RID);
   endfunction
 
 endclass

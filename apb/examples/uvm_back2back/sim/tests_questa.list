@@ -13,3 +13,18 @@ apb_ral_mirror_test
 apb_ral_field_test
 apb_ral_auto_predict_test
 apb_ral_error_status_test
+apb_b2b_coverage_test
+apb_b2b_max_wait_pass_test
+# Negative tests: each passes only if its assertion fires
+apb_neg_p1_penable_no_psel_test
+apb_neg_p2_skip_setup_test
+apb_neg_p3_setup_abort_test
+apb_neg_p4_wait_change_test
+apb_neg_p5_setup_change_test
+apb_neg_p6_penable_stuck_test
+apb_neg_p7_x_ctrl_test
+apb_neg_p8_multi_psel_test
+apb_neg_p9_pstrb_on_read_test
+apb_neg_p10_x_pprot_test
+apb_neg_p11_zero_strb_write_test
+apb_neg_p12_max_wait_test

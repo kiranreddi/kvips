@@ -108,7 +108,7 @@ def check(path):
                 re.search(r"`\w+\(\s*" + re.escape(t) + r"\s*,", class_src))
 
     def cov_declared(name):
-        pat = r'cov\.add_(?:bin|bins|range|cp|cross)\(\s*"' + re.escape(name) + r'"'
+        pat = r'k?cov\.add_(?:bin|bins|range|cp|cross)\(\s*"' + re.escape(name) + r'"'
         return re.search(pat, cov) or re.search(r"\b(?:cp_)?" + re.escape(name) + r"\s*:\s*coverpoint", cov)
 
     mentioned = set()

@@ -25,7 +25,17 @@ class apb_master_driver #(
   `define APB_M_EVT @(vif.cb_m)
 `endif
 
+  bit fault_fired;
+  bit psel_open;   // continuous mode: PSEL still high after the last transfer
+
   `uvm_component_param_utils(apb_master_driver#(ADDR_W, DATA_W, NSEL))
+
+  function bit fault_now(apb_fault_e f);
+    if ((cfg.fault != f) || fault_fired) return 1'b0;
+    fault_fired = 1'b1;
+    `uvm_info(RID, $sformatf("injecting fault %s", f.name()), UVM_LOW)
+    return 1'b1;
+  endfunction
 
   function new(string name, uvm_component parent);
     super.new(name, parent);
@@ -88,9 +98,20 @@ class apb_master_driver #(
     else sel[0] = 1'b1;
 
     pprot_v = choose_pprot(tr);
-    pstrb_v = choose_pstrb(tr);
+    // APB4: write strobes stay low during a read.
+    pstrb_v = tr.write ? choose_pstrb(tr) : '0;
+    if (tr.write && fault_now(APB_FAULT_ZERO_STRB_WRITE)) pstrb_v = '0;
     tr.prot = pprot_v;
     tr.strb = pstrb_v;
+
+    // Fault P1: one cycle of PENABLE without PSEL before the transfer.
+    if (fault_now(APB_FAULT_PENABLE_NO_PSEL)) begin
+      vif.PSEL    <= '0;
+      vif.PENABLE <= 1'b1;
+      `APB_M_EVT;
+      vif.PENABLE <= 1'b0;
+      `APB_M_EVT;
+    end
 
     // SETUP phase
     vif.PADDR   <= tr.addr;
@@ -100,10 +121,30 @@ class apb_master_driver #(
     vif.PENABLE <= 1'b0;
     vif.PPROT   <= pprot_v;
     vif.PSTRB   <= pstrb_v;
-    `APB_M_EVT;
-
-    // ENABLE phase
-    vif.PENABLE <= 1'b1;
+    if (!tr.write && fault_now(APB_FAULT_PSTRB_ON_READ)) vif.PSTRB <= '1;
+    if (fault_now(APB_FAULT_X_CTRL)) vif.PWRITE <= 1'bx;
+    if (fault_now(APB_FAULT_X_PPROT)) vif.PPROT <= 3'bxxx;
+    if ((NSEL > 1) && fault_now(APB_FAULT_MULTI_PSEL)) vif.PSEL <= sel | (sel << 1) | 1;
+    // Fault P2: no SETUP cycle, straight to ACCESS.
+    if (fault_now(APB_FAULT_SKIP_SETUP)) begin
+      vif.PENABLE <= 1'b1;
+    end else begin
+      `APB_M_EVT;
+      // Fault P3: PSEL dropped after SETUP, then the SETUP is repeated.
+      if (fault_now(APB_FAULT_SETUP_ABORT)) begin
+        vif.PSEL <= '0;
+        `APB_M_EVT;
+        vif.PSEL <= sel;
+        `APB_M_EVT;
+      end
+      // ENABLE phase
+      vif.PENABLE <= 1'b1;
+      vif.PWRITE  <= tr.write;
+      vif.PPROT   <= pprot_v;
+      vif.PSEL    <= sel;
+      // Fault P5: PWDATA changes on the way into ACCESS.
+      if (fault_now(APB_FAULT_SETUP_CHANGE)) vif.PWDATA <= ~tr.wdata;
+    end
     // Advance into the first ACCESS cycle. APB completes in an ACCESS cycle,
     // not in the same delta-cycle as PENABLE assertion.
     `APB_M_EVT;
@@ -112,6 +153,14 @@ class apb_master_driver #(
     tr.start_t = $time;
     while (`APB_M_CB.PREADY !== 1'b1) begin
       wait_c++;
+      // Fault P4: PADDR changes for one wait state.
+      if (fault_now(APB_FAULT_WAIT_CHANGE)) begin
+        vif.PADDR <= ~tr.addr;
+        `APB_M_EVT;
+        vif.PADDR <= tr.addr;
+        if (`APB_M_CB.PREADY === 1'b1) break;
+        wait_c++;
+      end
       `APB_M_EVT;
     end
 
@@ -130,15 +179,20 @@ class apb_master_driver #(
         UVM_MEDIUM)
     end
 
+    // Fault P6: PENABLE (and PSEL) held one cycle past completion.
+    if (fault_now(APB_FAULT_PENABLE_STUCK)) `APB_M_EVT;
+
     // Return to SETUP/IDLE for next transfer.
     if (cfg.drop_psel_between) begin
       vif.PSEL    <= '0;
       vif.PENABLE <= 1'b0;
       `APB_M_EVT;
     end else begin
-      // Continuous mode: drop PENABLE, keep PSEL asserted and update address/data in next setup cycle.
+      // Continuous mode: PENABLE drops now.  If the next item is ready, its
+      // SETUP phase starts on this same edge (PSEL stays high); otherwise
+      // run_phase drops PSEL so the bus goes IDLE.
       vif.PENABLE <= 1'b0;
-      `APB_M_EVT;
+      psel_open = 1'b1;
     end
   endtask
 
@@ -147,7 +201,18 @@ class apb_master_driver #(
     wait_reset_release();
 
     forever begin
-      seq_item_port.get_next_item(tr);
+      if (psel_open) begin
+        // Continuous mode, straight after a completion edge.
+        psel_open = 1'b0;
+        seq_item_port.try_next_item(tr);
+        if (tr == null) begin
+          vif.PSEL <= '0;
+          `APB_M_EVT;
+          seq_item_port.get_next_item(tr);
+        end
+      end else begin
+        seq_item_port.get_next_item(tr);
+      end
       if (tr == null) begin
         seq_item_port.item_done();
         continue;
