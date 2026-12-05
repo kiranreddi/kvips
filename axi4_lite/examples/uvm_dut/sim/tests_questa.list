@@ -1,0 +1,22 @@
+# AXI4-Lite DUT regression (KVIPS master -> axi4_lite_loopback RTL)
+axi4l_smoke_test
+axi4l_write_read_test
+axi4l_strobe_test
+axi4l_random_test
+axi4l_aw_first_test
+axi4l_w_first_test
+axi4l_order_random_test
+axi4l_backpressure_test
+axi4l_pipelined_test
+axi4l_max_outstanding_test
+axi4l_decerr_test
+axi4l_reset_test
+axi4l_callback_test
+axi4l_coverage_test
+axi4l_ral_hw_reset_test
+axi4l_ral_bit_bash_test
+axi4l_ral_mem_walk_test
+axi4l_ral_mirror_test
+axi4l_ral_field_test
+axi4l_ral_auto_predict_test
+axi4l_ral_pipelined_test

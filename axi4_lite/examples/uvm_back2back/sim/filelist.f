@@ -1,0 +1,12 @@
++incdir+common/sv
++incdir+axi4_lite/sv/uvm
++incdir+axi4_lite/sv/assertions
++incdir+axi4_lite/sv/if
++incdir+axi4_lite/examples/uvm_tb
+axi4_lite/sv/if/axi4_lite_if.sv
+axi4_lite/sv/pkg/axi4_lite_types_pkg.sv
+common/sv/cov/kvips_cov_pkg.sv
+axi4_lite/sv/pkg/axi4_lite_uvm_pkg.sv
+common/sv/ral/kvips_ral_example_pkg.sv
+axi4_lite/examples/uvm_tb/tb_pkg.sv
+axi4_lite/examples/uvm_tb/top_b2b.sv

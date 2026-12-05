@@ -18,6 +18,7 @@ interface axi4_lite_if #(
   localparam int STRB_W = DATA_W / 8;
 
   logic [ADDR_W-1:0] awaddr;
+  logic [2:0]        awprot;
   logic              awvalid;
   logic              awready;
 
@@ -31,6 +32,7 @@ interface axi4_lite_if #(
   logic              bready;
 
   logic [ADDR_W-1:0] araddr;
+  logic [2:0]        arprot;
   logic              arvalid;
   logic              arready;
 
@@ -38,6 +40,13 @@ interface axi4_lite_if #(
   logic [1:0]        rresp;
   logic              rvalid;
   logic              rready;
+
+  // Assertions.  They use plain @(posedge aclk) sampling so they also run
+  // under Verilator (compile with --assert).  Define
+  // KVIPS_AXI4_LITE_NO_ASSERTIONS to leave them out.
+`ifndef KVIPS_AXI4_LITE_NO_ASSERTIONS
+  `include "axi4_lite_if_sva.svh"
+`endif
 endinterface
 
 `endif
