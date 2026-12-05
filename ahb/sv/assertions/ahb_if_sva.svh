@@ -124,9 +124,6 @@
       if (kvips_ahb_ready) begin
         kvips_ahb_dph_valid <= kvips_ahb_selected && kvips_ahb_xfer_valid;
         kvips_ahb_dph_write <= `AHB_SIG(HWRITE);
-        if (kvips_ahb_selected && kvips_ahb_is_idle) begin
-          kvips_ahb_in_incr <= 1'b0;
-        end
         if (kvips_ahb_accept) begin
           kvips_ahb_last_addr  <= `AHB_SIG(HADDR);
           kvips_ahb_last_size  <= `AHB_SIG(HSIZE);

@@ -51,6 +51,16 @@ class ahb_master_driver #(
   ahb_item#(ADDR_W, DATA_W, HRESP_W) cur_item;
 
   int unsigned cur_beat;
+  bit          fault_fired;
+  bit          restore_seq;   // AHB_FAULT_TRANS_CHANGE_IN_WAIT: put SEQ back next cycle
+
+  // Each configured fault fires once.
+  function bit fault_now(ahb_fault_e f);
+    if ((cfg.fault != f) || fault_fired) return 1'b0;
+    fault_fired = 1'b1;
+    `uvm_info(RID, $sformatf("injecting fault %s", f.name()), UVM_LOW)
+    return 1'b1;
+  endfunction
   int unsigned cur_beats;
   int unsigned incr_len_eff;
 
@@ -193,6 +203,8 @@ class ahb_master_driver #(
       ensure_item_payload(cur_item);
       check_item_legality(cur_item);
       cur_beats = cur_item.beats;
+      if ((cur_beats >= 4) && !(cur_item.burst inside {AHB_BURST_SINGLE, AHB_BURST_INCR}) &&
+          fault_now(AHB_FAULT_BURST_TRUNCATE)) cur_beats = 2;
       cur_beat  = 0;
       cur_item.start_t = $time;
 
@@ -234,9 +246,19 @@ class ahb_master_driver #(
         return;
       end
 
+      if (restore_seq) begin
+        vif.HTRANS <= AHB_TRANS_SEQ;
+        restore_seq = 0;
+      end
+
       if (!s_ready) begin
         // Wait state: address, control and write data stay on the bus.
         stall_cycles++;
+        if (addr_valid && (addr_beat > 0) && (stall_cycles == 1) && fault_now(AHB_FAULT_TRANS_CHANGE_IN_WAIT)) begin
+          vif.HTRANS <= AHB_TRANS_BUSY;
+          restore_seq = 1;
+        end
+        if (dph_valid && dph_write && fault_now(AHB_FAULT_WDATA_CHANGE_IN_WAIT)) vif.HWDATA <= ~vif.HWDATA;
         if ((cfg.handshake_timeout_cycles != 0) && (stall_cycles > cfg.handshake_timeout_cycles)) begin
           `uvm_fatal(RID, $sformatf("Timeout waiting for HREADY (HREADYOUT=%b HSEL=%b HTRANS=%b)",
             vif.HREADYOUT, vif.HSEL, vif.HTRANS))
@@ -267,8 +289,12 @@ class ahb_master_driver #(
       if (cur_beat < cur_beats) begin
         if ((cur_beat > 0) && cfg.insert_busy && ($urandom_range(0, 99) < cfg.busy_pct)) begin
           vif.HTRANS <= AHB_TRANS_BUSY;
+        end else if ((cur_beat > 0) && (cur_item.burst == AHB_BURST_INCR) && fault_now(AHB_FAULT_SEQ_AFTER_IDLE)) begin
+          vif.HTRANS <= AHB_TRANS_IDLE;
         end else begin
           a = next_addr(cur_item.addr, cur_beat, cur_item.size, cur_item.burst);
+          if ((cur_beat >= 2) && fault_now(AHB_FAULT_SEQ_ADDR_JUMP))
+            a = next_addr(cur_item.addr, cur_beat - 1, cur_item.size, cur_item.burst);
           vif.HSEL    <= 1'b1;
           vif.HADDR   <= a;
           vif.HWRITE  <= cur_item.write;
@@ -279,6 +305,8 @@ class ahb_master_driver #(
           vif.HMASTER <= cur_item.master_id;
           if (HAS_HMASTLOCK) vif.HMASTLOCK <= cur_item.lock;
           vif.HTRANS  <= (cur_beat == 0) ? AHB_TRANS_NONSEQ : AHB_TRANS_SEQ;
+          if ((cur_beat > 0) && fault_now(AHB_FAULT_SEQ_CTRL_CHANGE)) vif.HPROT <= cur_item.prot ^ 4'h1;
+          if (fault_now(AHB_FAULT_X_CTRL)) vif.HWRITE <= 1'bx;
           addr_valid = 1;
           addr_beat  = cur_beat;
           cur_beat++;

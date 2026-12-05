@@ -655,4 +655,194 @@ endclass
     endtask
   endclass
 
+//------------------------------------------------------------------------------
+// Negative tests: each injects one protocol fault and passes only if the
+// matching assertion (Hn, see ahb/docs/vplan.yaml) fires and no other does.
+//------------------------------------------------------------------------------
+class ahb_neg_base_test extends ahb_b2b_base_test;
+  `uvm_component_utils(ahb_neg_base_test)
+  int unsigned rule;
+  ahb_fault_e  fault = AHB_FAULT_NONE;
+  bit          slave_fault;   // the fault is injected by the slave
+  bit          x_fault;       // needs a 4-state simulator
+  bit          all_errors;    // every transfer gets an ERROR response
+  int unsigned min_wait = 2;
+  int unsigned max_wait = 4;
+  function new(string name, uvm_component parent); super.new(name, parent); endfunction
+
+  function bit not_applicable(output string why);
+    why = "";
+`ifdef VERILATOR
+    if (x_fault) why = "checks X/Z values; Verilator is 2-state, so this fault cannot be seen here. Run on a 4-state simulator.";
+`endif
+    return (why != "");
+  endfunction
+
+  virtual function void post_build_cfg();
+    string why;
+    if (!not_applicable(why)) begin
+      if (slave_fault) s_cfg.fault = fault;
+      else             m_cfg.fault = fault;
+    end
+    s_cfg.allow_wait_states = 1'b1;
+    s_cfg.min_wait = min_wait;
+    s_cfg.max_wait = max_wait;
+    if (all_errors) begin
+      s_cfg.err_enable  = 1'b1;
+      s_cfg.err_addr_lo = '0;
+      s_cfg.err_addr_hi = '1;
+    end
+    uvm_config_db#(bit)::set(this, "env.sb", "enable", 1'b0);
+    neg_cfg();
+  endfunction
+
+  virtual function void neg_cfg();
+  endfunction
+
+  function void end_of_elaboration_phase(uvm_phase phase);
+    super.end_of_elaboration_phase(phase);
+    vif.kvips_ahb_expect_rule = rule;
+  endfunction
+
+  virtual task neg_traffic(ahb_sequencer#(ADDR_W, DATA_W, HRESP_W) seqr);
+    ahb_random_stress_seq#(ADDR_W, DATA_W, HRESP_W) seq;
+    seq = new("neg");
+    seq.num_txns = 40;
+    seq.start(seqr);
+  endtask
+
+  task run_phase(uvm_phase phase);
+    phase.raise_objection(this);
+    neg_traffic(env.get_master_sequencer(0));
+    repeat (10) @(posedge vif.HCLK);
+    phase.drop_objection(this);
+  endtask
+
+  function void check_phase(uvm_phase phase);
+    string why;
+    super.check_phase(phase);
+    if (not_applicable(why)) begin
+      `uvm_info("AHB_NEG", $sformatf("H%0d %s", rule, why), UVM_LOW)
+      return;
+    end
+    if (vif.kvips_ahb_hits[rule] == 0)
+      `uvm_error("AHB_NEG", $sformatf("%s did not trip assertion H%0d", fault.name(), rule))
+    else
+      `uvm_info("AHB_NEG", $sformatf("%s tripped H%0d %0d time(s), as expected", fault.name(), rule,
+                                     vif.kvips_ahb_hits[rule]), UVM_LOW)
+    for (int i = 0; i < 16; i++)
+      if ((i != rule) && (vif.kvips_ahb_hits[i] != 0))
+        `uvm_error("AHB_NEG", $sformatf("%s also tripped H%0d", fault.name(), i))
+  endfunction
+endclass
+
+`define AHB_NEG_TEST(NAME, RULE, FAULT, SLV, XF, ERR, WMIN, WMAX) \
+  class NAME extends ahb_neg_base_test; \
+    `uvm_component_utils(NAME) \
+    function new(string name, uvm_component parent); \
+      super.new(name, parent); \
+      rule = RULE; fault = FAULT; slave_fault = SLV; x_fault = XF; all_errors = ERR; \
+      min_wait = WMIN; max_wait = WMAX; \
+    endfunction \
+  endclass
+
+`AHB_NEG_TEST(ahb_neg_h1_trans_change_in_wait_test, 1,  AHB_FAULT_TRANS_CHANGE_IN_WAIT, 0, 0, 0, 3, 3)
+`AHB_NEG_TEST(ahb_neg_h2_wdata_change_in_wait_test, 2,  AHB_FAULT_WDATA_CHANGE_IN_WAIT, 0, 0, 0, 2, 4)
+`AHB_NEG_TEST(ahb_neg_h3_err_first_extend_test,     3,  AHB_FAULT_ERR_FIRST_EXTEND,     1, 0, 1, 0, 2)
+`AHB_NEG_TEST(ahb_neg_h4_err_single_cycle_test,     4,  AHB_FAULT_ERR_SINGLE_CYCLE,     1, 0, 1, 0, 2)
+`AHB_NEG_TEST(ahb_neg_h5_idle_wait_test,            5,  AHB_FAULT_IDLE_WAIT,            1, 0, 0, 0, 2)
+`AHB_NEG_TEST(ahb_neg_h7_seq_ctrl_change_test,      7,  AHB_FAULT_SEQ_CTRL_CHANGE,      0, 0, 0, 0, 2)
+`AHB_NEG_TEST(ahb_neg_h8_seq_addr_jump_test,        8,  AHB_FAULT_SEQ_ADDR_JUMP,        0, 0, 0, 0, 2)
+`AHB_NEG_TEST(ahb_neg_h11_retry_in_lite_test,       11, AHB_FAULT_RETRY_IN_LITE,        1, 0, 0, 0, 2)
+`AHB_NEG_TEST(ahb_neg_h12_x_ctrl_test,              12, AHB_FAULT_X_CTRL,               0, 1, 0, 0, 2)
+`AHB_NEG_TEST(ahb_neg_h14_burst_truncate_test,      14, AHB_FAULT_BURST_TRUNCATE,       0, 0, 0, 0, 2)
+
+// One write item, as given (used to put illegal transfers on the bus).
+class ahb_neg_item_seq extends uvm_sequence #(ahb_item#(16, 32, 2));
+  `uvm_object_utils(ahb_neg_item_seq)
+  logic [15:0] addr;
+  ahb_burst_e  burst;
+  int unsigned len;
+  function new(string name = "ahb_neg_item_seq"); super.new(name); endfunction
+  task body();
+    ahb_item#(16, 32, 2) tr;
+    tr = ahb_item#(16, 32, 2)::type_id::create("tr");
+    start_item(tr);
+    tr.write = 1'b1;
+    tr.addr  = addr;
+    tr.size  = AHB_SIZE_32;
+    tr.burst = burst;
+    tr.len   = len;
+    tr.prot  = 4'h3;
+    tr.wdata = new[len];
+    foreach (tr.wdata[i]) tr.wdata[i] = 32'hA5A5_0000 + i;
+    finish_item(tr);
+  endtask
+endclass
+
+// H9 and H10 are driven by illegal items, with the master's own legality
+// check switched off so the transfer reaches the bus.
+class ahb_neg_illegal_item_test extends ahb_neg_base_test;
+  `uvm_component_utils(ahb_neg_illegal_item_test)
+  logic [ADDR_W-1:0] bad_addr;
+  ahb_burst_e        bad_burst;
+  int unsigned       bad_len;
+  function new(string name, uvm_component parent); super.new(name, parent); endfunction
+  virtual function void neg_cfg();
+    m_cfg.strict_legality_enable = 1'b0;
+  endfunction
+  virtual task neg_traffic(ahb_sequencer#(ADDR_W, DATA_W, HRESP_W) seqr);
+    ahb_neg_item_seq seq;
+    seq = new("bad");
+    seq.addr = bad_addr; seq.burst = bad_burst; seq.len = bad_len;
+    seq.start(seqr);
+  endtask
+endclass
+
+class ahb_neg_h9_incr_cross_1kb_test extends ahb_neg_illegal_item_test;
+  `uvm_component_utils(ahb_neg_h9_incr_cross_1kb_test)
+  function new(string name, uvm_component parent);
+    super.new(name, parent);
+    rule = 9; bad_addr = 16'h03F8; bad_burst = AHB_BURST_INCR4; bad_len = 4;
+  endfunction
+endclass
+
+class ahb_neg_h10_unaligned_test extends ahb_neg_illegal_item_test;
+  `uvm_component_utils(ahb_neg_h10_unaligned_test)
+  function new(string name, uvm_component parent);
+    super.new(name, parent);
+    rule = 10; bad_addr = 16'h0102; bad_burst = AHB_BURST_SINGLE; bad_len = 1;
+  endfunction
+endclass
+
+// H6 needs an undefined-length INCR burst, which the random sequence does
+// not generate: send one directly.
+class ahb_neg_h6_seq_after_idle_test extends ahb_neg_base_test;
+  `uvm_component_utils(ahb_neg_h6_seq_after_idle_test)
+  function new(string name, uvm_component parent);
+    super.new(name, parent);
+    rule = 6; fault = AHB_FAULT_SEQ_AFTER_IDLE; min_wait = 0; max_wait = 2;
+  endfunction
+  virtual function void neg_cfg();
+    m_cfg.max_incr_len = 0;  // keep the item's own length
+  endfunction
+  virtual task neg_traffic(ahb_sequencer#(ADDR_W, DATA_W, HRESP_W) seqr);
+    ahb_neg_item_seq seq;
+    seq = new("incr");
+    seq.addr = 16'h0100; seq.burst = AHB_BURST_INCR; seq.len = 6;
+    seq.start(seqr);
+  endtask
+endclass
+
+// H13 is a profile rule: with the no-BUSY profile on, BUSY trips it.
+class ahb_neg_h13_busy_profile_test extends ahb_neg_base_test;
+  `uvm_component_utils(ahb_neg_h13_busy_profile_test)
+  function new(string name, uvm_component parent); super.new(name, parent); rule = 13; endfunction
+  virtual function void neg_cfg();
+    m_cfg.insert_busy = 1'b1;
+    m_cfg.busy_pct = 50;
+    vif.kvips_ahb_strict_en = 1'b1;
+  endfunction
+endclass
+
 `endif // KVIPS_AHB_EX_TB_TESTS_SVH

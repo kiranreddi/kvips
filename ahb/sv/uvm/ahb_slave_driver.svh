@@ -62,6 +62,16 @@ class ahb_slave_driver #(
 
   int unsigned stall_rem; // wait states still to insert for the data phase
   bit          err_first; // first cycle of a two-cycle non-OKAY response is on the bus
+  bit          fault_fired;
+  bit          idle_wait;  // AHB_FAULT_IDLE_WAIT: HREADYOUT goes back high next cycle
+
+  // Each configured fault fires once.
+  function bit fault_now(ahb_fault_e f);
+    if ((cfg.fault != f) || fault_fired) return 1'b0;
+    fault_fired = 1'b1;
+    `uvm_info(RID, $sformatf("injecting fault %s", f.name()), UVM_LOW)
+    return 1'b1;
+  endfunction
 
   `uvm_component_param_utils(ahb_slave_driver#(ADDR_W, DATA_W, HRESP_W, HAS_HMASTLOCK))
 
@@ -157,6 +167,7 @@ class ahb_slave_driver #(
   );
     int unsigned r;
     if (!cfg.access_allowed(addr, nonsec, prot, write)) return AHB_RESP_ERROR;
+    if ((cfg.mode == AHB_MODE_LITE) && (HRESP_W == 2) && fault_now(AHB_FAULT_RETRY_IN_LITE)) return AHB_RESP_RETRY;
     if (cfg.force_resp_enable) begin
       if ((cfg.mode == AHB_MODE_LITE) && (cfg.force_resp inside {AHB_RESP_RETRY, AHB_RESP_SPLIT}))
         return AHB_RESP_ERROR;
@@ -181,7 +192,7 @@ class ahb_slave_driver #(
     c.prot  = `AHB_S_CB.HPROT;
     c.nonsec = `AHB_S_CB.HNONSEC;
     c.lock  = `AHB_S_CB.HMASTLOCK;
-    c.resp_kind = choose_response(c.addr, c.nonsec, c.prot, c.write);
+    c.resp_kind = c.valid ? choose_response(c.addr, c.nonsec, c.prot, c.write) : AHB_RESP_OKAY;
     return c;
   endfunction
 
@@ -232,8 +243,13 @@ class ahb_slave_driver #(
 
       if (!ready) begin
         // The data phase (ours, or another slave's) is extended.
-        if (ctrl_data.valid) begin
-          if (err_first) begin
+        if (idle_wait) begin
+          idle_wait = 0;
+          drive_ready_okay();
+        end else if (ctrl_data.valid) begin
+          if (err_first && fault_now(AHB_FAULT_ERR_FIRST_EXTEND)) begin
+            // Fault: the first cycle repeats; the second cycle follows next.
+          end else if (err_first) begin
             // Second cycle of the two-cycle response.
             err_first = 0;
             vif.HREADYOUT <= 1'b1;
@@ -268,6 +284,10 @@ class ahb_slave_driver #(
         end
       end else begin
         drive_ready_okay();
+        if (fault_now(AHB_FAULT_IDLE_WAIT)) begin
+          vif.HREADYOUT <= 1'b0;
+          idle_wait = 1;
+        end
       end
     end
   endtask
@@ -279,6 +299,10 @@ class ahb_slave_driver #(
       vif.HREADYOUT <= 1'b1;
       vif.HRESP     <= resp_okay();
       vif.HRDATA    <= c.write ? '0 : read_bytes(c.addr, c.size);
+    end else if (fault_now(AHB_FAULT_ERR_SINGLE_CYCLE)) begin
+      vif.HREADYOUT <= 1'b1;
+      vif.HRESP     <= resp_signal(c.resp_kind);
+      vif.HRDATA    <= '0;
     end else begin
       vif.HREADYOUT <= 1'b0;
       vif.HRESP     <= resp_signal(c.resp_kind);

@@ -108,6 +108,9 @@ class ahb_cfg #(
   // configured data bus, and a burst must not cross a 1KB boundary.
   bit          strict_legality_enable = 1'b1;
 
+  // Negative testing: inject one protocol fault (off by default).
+  ahb_fault_e  fault = AHB_FAULT_NONE;
+
   // Checks/coverage/logging
   bit monitor_enable  = 1'b1;
   bit coverage_enable = 1'b0;
@@ -247,6 +250,7 @@ class ahb_cfg #(
     `uvm_field_int(retry_pct, UVM_DEFAULT)
     `uvm_field_int(split_pct, UVM_DEFAULT)
     `uvm_field_int(strict_legality_enable, UVM_DEFAULT)
+    `uvm_field_enum(ahb_fault_e, fault, UVM_DEFAULT)
     `uvm_field_int(monitor_enable, UVM_DEFAULT)
     `uvm_field_int(coverage_enable, UVM_DEFAULT)
     `uvm_field_int(trace_enable, UVM_DEFAULT)

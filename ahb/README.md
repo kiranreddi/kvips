@@ -5,7 +5,8 @@ This directory provides an AMBA AHB VIP supporting both AHB-Lite and AHB Full in
 ### What’s included
 - Master agent (driver + sequencer) and slave agent (responder + memory/register model)
 - Passive monitor with functional coverage and optional transaction recording
-- Interface-bound protocol assertions (SVA) with runtime enable/disable switches
+- Interface-bound protocol assertions H1-H14 (SVA), run on Verilator too, each with a negative test; see [`docs/assertions.md`](docs/assertions.md) and [`docs/vplan.yaml`](docs/vplan.yaml)
+- Portable functional coverage (`kvips_cov_model`), closed at 100% by `ahb_coverage_test`
 - Example UVM back-to-back and RTL-DUT testbenches with simulator scripts for Questa/VCS/Xcelium
 
 ### Protocol mode switch (AHB-Lite vs AHB Full)
@@ -67,4 +68,4 @@ See `kvips/ahb/docs/` for:
 
 ### Status / pending
 - Implemented: single-bus AHB-Lite/Full master+slave VIP with legal burst generation, BUSY insertion, wait states, error injection, directed RETRY/SPLIT response encoding, HNONSEC transport and policy callbacks, configurable endian mapping, strict legality checks, monitor coverage, beat-accurate scoreboard checking, reset recovery, back-to-back examples, and a six-test RTL-DUT RAM integration gate.
-- Pending: multi-master arbitration/HMASTER scheduling, HSPLIT routing and multi-slave interconnect decode, negative-DUT SVA harnesses, and full transaction-recording integration. See `kvips/ahb/docs/supported_features.md` and `kvips/ahb/docs/amba_spec_coverage.md`.
+- Pending: multi-master arbitration/HMASTER scheduling, HSPLIT routing and multi-slave interconnect decode, and full transaction-recording integration. See `kvips/ahb/docs/supported_features.md` and `kvips/ahb/docs/amba_spec_coverage.md`.

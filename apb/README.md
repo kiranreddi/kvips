@@ -5,7 +5,8 @@ This directory provides an AMBA APB VIP supporting both APB3 and APB4 in a singl
 ### What’s included
 - Master agent (driver + sequencer) and slave agent (responder + memory model)
 - Passive monitor with functional coverage and optional transaction recording
-- Interface-bound protocol assertions (SVA) with runtime enable/disable switches
+- Interface-bound protocol assertions P1-P12 (SVA), run on Verilator too, each with a negative test; see [`docs/assertions.md`](docs/assertions.md) and [`docs/vplan.yaml`](docs/vplan.yaml)
+- Portable functional coverage (`kvips_cov_model`), closed at 100% by `apb_b2b_coverage_test`
 - Example UVM back-to-back testbench and simulator scripts for Questa/VCS/Xcelium
 
 ### Protocol mode switch (APB3 vs APB4)
