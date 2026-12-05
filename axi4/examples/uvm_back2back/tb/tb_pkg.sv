@@ -759,6 +759,88 @@ package tb_pkg;
     endtask
   endclass
 
+  // Coverage closure on the portable model: every burst type and size,
+  // lengths up to 256, exclusive access (EXOKAY), SLVERR and DECERR in both
+  // directions, narrow transfers, and random PROT/QOS/CACHE/REGION.
+  class axi4_b2b_coverage_test extends axi4_b2b_base_test;
+    `uvm_component_utils(axi4_b2b_coverage_test)
+
+    function new(string name, uvm_component parent);
+      super.new(name, parent);
+    endfunction
+
+    virtual function void post_build_cfg();
+      env_cfg.agent_cfgs[0].coverage_enable = 1'b1;
+      env_cfg.agent_cfgs[0].master_pipelined = 1'b0;
+      env_cfg.agent_cfgs[1].slave_exclusive_enable = 1'b1;
+      env_cfg.agent_cfgs[1].slave_err_enable   = 1'b1;
+      env_cfg.agent_cfgs[1].slave_err_on_write = 1'b1;
+      env_cfg.agent_cfgs[1].slave_err_on_read  = 1'b1;
+      env_cfg.agent_cfgs[1].slave_err_start    = 32'h4000;
+      env_cfg.agent_cfgs[1].slave_err_end      = 32'h4000;
+      env_cfg.agent_cfgs[1].slave_err_resp     = AXI4_RESP_SLVERR;
+    endfunction
+
+    function void end_of_elaboration_phase(uvm_phase phase);
+      super.end_of_elaboration_phase(phase);
+      env.agents[0].monitor.kcov.goal = 100.0;
+    endfunction
+
+    task run_phase(uvm_phase phase);
+      axi4_sequencer#(ADDR_W, DATA_W, ID_W, USER_W) seqr;
+      phase.raise_objection(this);
+      seqr = env.get_master_sequencer(0);
+      // Random shapes and sidebands.
+      begin
+        axi4_write_readback_seq#(ADDR_W, DATA_W, ID_W, USER_W) seq;
+        seq = new("cov_shapes");
+        seq.num_txns = 300;
+        seq.max_len  = 31;
+        seq.enable_narrow = 1'b1;
+        seq.enable_random_id = 1'b1;
+        seq.randomize_sideband = 1'b1;
+        seq.base_addr = 32'h8000;
+        seq.start(seqr);
+      end
+      // 256-beat INCR bursts.
+      begin
+        axi4_incr_256b_seq#(ADDR_W, DATA_W, ID_W, USER_W) seq;
+        seq = new("cov_256");
+        seq.num_txns = 2;
+        seq.full_length = 1'b1;
+        seq.base_addr = 32'h6000;
+        seq.start(seqr);
+      end
+      // Exclusive pair: EXOKAY on the read and the write.
+      begin
+        axi4_exclusive_basic_seq#(ADDR_W, DATA_W, ID_W, USER_W) seq;
+        seq = new("cov_excl");
+        seq.addr = 32'h2000;
+        seq.start(seqr);
+      end
+      // SLVERR, then DECERR, in both directions.
+      begin
+        axi4_error_write_seq#(ADDR_W, DATA_W, ID_W, USER_W) w;
+        axi4_error_read_seq#(ADDR_W, DATA_W, ID_W, USER_W)  r;
+        axi4_resp_e errs[2];
+        errs[0] = AXI4_RESP_SLVERR;
+        errs[1] = AXI4_RESP_DECERR;
+        foreach (errs[i]) begin
+          env_cfg.agent_cfgs[1].slave_err_resp = errs[i];
+          w = new("cov_err_w");
+          w.addr = 32'h4000;
+          w.expected_bresp = errs[i];
+          w.start(seqr);
+          r = new("cov_err_r");
+          r.addr = 32'h4000;
+          r.expected_rresp = errs[i];
+          r.start(seqr);
+        end
+      end
+      phase.drop_objection(this);
+    endtask
+  endclass
+
   class axi4_b2b_error_write_test extends axi4_b2b_base_test;
     `uvm_component_utils(axi4_b2b_error_write_test)
 

@@ -90,6 +90,10 @@ class axi4_monitor #(
 
   a_chan_t aw_q[$];
 
+  // Portable coverage (every simulator, Verilator included).
+  kvips_cov_pkg::kvips_cov_model kcov;
+  localparam int unsigned MAX_SIZE = $clog2(DATA_W/8);
+
   typedef axi4_item#(ADDR_W, DATA_W, ID_W, USER_W) item_t;
 
   // Write transactions waiting for B response, keyed by BID (to allow B reordering).
@@ -220,6 +224,86 @@ class axi4_monitor #(
     end_tr(tr);
   endfunction
 
+  function string size_bin(int unsigned sz);
+    return $sformatf("%0dB", 1 << sz);
+  endfunction
+
+  function string len_bin(int unsigned len);
+    if (len == 0) return "1";
+    if (len == 1) return "2";
+    if (len <= 3) return "3_4";
+    if (len <= 7) return "5_8";
+    if (len <= 15) return "9_16";
+    if (len <= 254) return "17_255";
+    return "256";
+  endfunction
+
+  function string resp_bin(axi4_resp_e r);
+    case (r)
+      AXI4_RESP_OKAY:   return "okay";
+      AXI4_RESP_EXOKAY: return "exokay";
+      AXI4_RESP_SLVERR: return "slverr";
+      default:          return "decerr";
+    endcase
+  endfunction
+
+  function string burst_bin(axi4_burst_e b);
+    case (b)
+      AXI4_BURST_FIXED: return "fixed";
+      AXI4_BURST_WRAP:  return "wrap";
+      default:          return "incr";
+    endcase
+  endfunction
+
+  function void build_kcov();
+    string dirs[$];
+    string bursts[$];
+    string sizes[$];
+    string resps[$];
+    dirs   = '{"read", "write"};
+    bursts = '{"fixed", "incr", "wrap"};
+    resps  = '{"okay", "exokay", "slverr", "decerr"};
+    for (int i = 0; i <= MAX_SIZE; i++) sizes.push_back(size_bin(i));
+    kcov.add_bins("dir", dirs);
+    kcov.add_bins("burst", bursts);
+    kcov.add_bins("size", sizes);
+    kcov.add_bins("len", '{"1", "2", "3_4", "5_8", "9_16", "17_255", "256"});
+    kcov.add_bins("lock", '{"normal", "exclusive"});
+    kcov.add_bins("resp", resps);
+    kcov.add_cross("dir_x_resp", dirs, resps);
+    kcov.add_cross("burst_x_size", bursts, sizes);
+    kcov.add_bins("wstrb", '{"single", "partial", "full"});
+    kcov.add_bins("narrow", '{"no", "yes"});
+    kcov.add_range("prot", 8);
+    kcov.add_bins("qos", '{"0", "1_3", "4_11", "12_14", "15"});
+    kcov.add_bins("cache", '{"0", "F", "other"});
+    kcov.add_bins("region", '{"0", "15", "other"});
+  endfunction
+
+  function void sample_kcov(item_t t, bit is_write, axi4_resp_e r);
+    string d;
+    d = is_write ? "write" : "read";
+    kcov.hit("dir", d);
+    kcov.hit("burst", burst_bin(t.burst));
+    kcov.hit("size", size_bin(int'(t.size)));
+    kcov.hit("len", len_bin(int'(t.len)));
+    kcov.hit("lock", t.lock ? "exclusive" : "normal");
+    kcov.hit("resp", resp_bin(r));
+    kcov.hit_cross("dir_x_resp", d, resp_bin(r));
+    kcov.hit_cross("burst_x_size", burst_bin(t.burst), size_bin(int'(t.size)));
+    if (is_write && (t.strb.size() != 0) && ($countones(t.strb[0]) != 0))
+      kcov.hit("wstrb", kvips_cov_pkg::kvips_cov_strb_bin($countones(t.strb[0]), STRB_W));
+    kcov.hit("narrow", (int'(t.size) < MAX_SIZE) ? "yes" : "no");
+    kcov.hit("prot", $sformatf("%0d", t.prot));
+    if (t.qos == 0) kcov.hit("qos", "0");
+    else if (t.qos <= 3) kcov.hit("qos", "1_3");
+    else if (t.qos <= 11) kcov.hit("qos", "4_11");
+    else if (t.qos <= 14) kcov.hit("qos", "12_14");
+    else kcov.hit("qos", "15");
+    kcov.hit("cache", (t.cache == 4'h0) ? "0" : ((t.cache == 4'hF) ? "F" : "other"));
+    kcov.hit("region", (t.region == 4'h0) ? "0" : ((t.region == 4'hF) ? "15" : "other"));
+  endfunction
+
   function void build_phase(uvm_phase phase);
     super.build_phase(phase);
     if (!uvm_config_db#(axi4_agent_cfg#(ADDR_W, DATA_W, ID_W, USER_W))::get(this, "", "cfg", cfg)) begin
@@ -229,6 +313,9 @@ class axi4_monitor #(
 `ifndef VERILATOR
     if (vif == null) `uvm_fatal(RID, "cfg.vif is null")
 `endif
+    kcov = kvips_cov_pkg::kvips_cov_model::type_id::create({get_parent().get_name(), "_axi4_cov"});
+    kcov.configure();
+    build_kcov();
 
     sum_aw_hs = 0;
     sum_w_hs = 0;
@@ -448,6 +535,7 @@ class axi4_monitor #(
         if (wr_wait_b.exists(bid) && (wr_wait_b[bid].size() != 0)) begin
           trb = wr_wait_b[bid].pop_front();
           trb.bresp = axi4_resp_e'(`AXI4_MON_CB.bresp);
+          if (cfg.coverage_enable) sample_kcov(trb, 1'b1, trb.bresp);
 `ifndef VERILATOR
           if (cfg.coverage_enable) begin
             spop = (trb.strb.size() != 0) ? $countones(trb.strb[0]) : STRB_W;
@@ -541,6 +629,8 @@ class axi4_monitor #(
               end
             end
             maybe_record(st.tr, "axi4_read");
+          if (cfg.coverage_enable)
+            sample_kcov(st.tr, 1'b0, (st.tr.rresp.size() != 0) ? st.tr.rresp[0] : AXI4_RESP_OKAY);
 `ifndef VERILATOR
           if (cfg.coverage_enable) begin
             axi4_resp_e resp0;
@@ -568,6 +658,7 @@ class axi4_monitor #(
 
   function void report_phase(uvm_phase phase);
     super.report_phase(phase);
+    if (cfg.coverage_enable && cfg.monitor_enable) kcov.report_check(RID);
     if (!cfg.stats_enable) return;
     `uvm_info(RID,
       $sformatf("AXI4 STATS cycles=%0d AW=%0d W=%0d B=%0d AR=%0d R=%0d | stalls AW=%0d W=%0d B=%0d AR=%0d R=%0d | out_max W=%0d R=%0d | lat_w(min/mean/max)=%0d/%0d/%0d (n=%0d) lat_r(min/mean/max)=%0d/%0d/%0d (n=%0d)",

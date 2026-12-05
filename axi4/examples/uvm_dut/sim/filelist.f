@@ -3,6 +3,7 @@
 +incdir+axi4/sv/assertions
 axi4/sv/if/axi4_if.sv
 axi4/sv/pkg/axi4_types_pkg.sv
+common/sv/cov/kvips_cov_pkg.sv
 axi4/sv/pkg/axi4_uvm_pkg.sv
 axi4/examples/uvm_dut/tb/dut/axi4_ram_slave.sv
 axi4/examples/uvm_dut/tb/tb_pkg.sv

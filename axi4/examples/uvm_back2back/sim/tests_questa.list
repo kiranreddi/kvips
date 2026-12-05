@@ -40,3 +40,4 @@ axi4_ral_auto_predict_test
 axi4_ral_error_status_test
 axi4_ral_pipelined_test
 axi4_ral_upper_lane_test
+axi4_b2b_coverage_test
