@@ -40,6 +40,12 @@ All notable changes to KVIPS. Dates are release dates; the format follows
   agent answers a synthesizable RTL APB master, with six tests (wait states,
   PSEL held, PSLVERR counting, corrupted reads caught by the RTL checker,
   random runs). Runs in the APB DUT CI job.
+- AHB master-DUT example (`ahb/examples/uvm_master_dut/`): the KVIPS slave
+  agent answers a synthesizable, pipelined RTL AHB-Lite master, with eleven
+  tests (back-to-back pipelining, INCR4 and mixed bursts, BUSY inside
+  bursts, wait states, ERROR counting including mid-burst and
+  callback-chosen errors, corrupted reads caught by the RTL checker, random
+  runs). Runs in the AHB DUT CI job.
 - Package manifests: a FuseSoC core per VIP (`kvips:vip:<protocol>`, plus
   `kvips:vip:common`) and a root `Bender.yml`. `scripts/check_packages.py`
   and a CI job check that every named file exists and every VIP source is

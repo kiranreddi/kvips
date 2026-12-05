@@ -12,7 +12,7 @@ protocol: ahb
 spec: AMBA 3 AHB-Lite Protocol Specification; AMBA AHB (AMBA 2) for RETRY/SPLIT
 assertions_file: ahb/sv/assertions/ahb_if_sva.svh
 coverage_file: ahb/sv/uvm/ahb_monitor.svh
-tests_files: [ahb/examples/uvm_back2back/sim/tests_questa.list, ahb/examples/uvm_dut/sim/tests_questa.list]
+tests_files: [ahb/examples/uvm_back2back/sim/tests_questa.list, ahb/examples/uvm_dut/sim/tests_questa.list, ahb/examples/uvm_master_dut/sim/tests_questa.list]
 
 rules:
   - id: H1
@@ -167,3 +167,7 @@ features:
   - id: F8
     title: Callback hooks on master, slave and monitor
     tests: [ahb_callback_test]
+
+  - id: F9
+    title: KVIPS slave agent answering an RTL AHB-Lite master (pipelining, INCR4, BUSY, wait states, ERROR, corrupted reads)
+    tests: [ahb_mdut_smoke_test, ahb_mdut_wait_state_test, ahb_mdut_back_to_back_test, ahb_mdut_incr4_test, ahb_mdut_mixed_burst_test, ahb_mdut_busy_test, ahb_mdut_error_test, ahb_mdut_error_burst_test, ahb_mdut_cb_error_test, ahb_mdut_corrupt_read_test, ahb_mdut_random_test]
