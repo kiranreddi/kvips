@@ -4,30 +4,48 @@
 // This file is `include`'d from `axi4_if.sv` to avoid simulator limitations
 // around parameterized-interface ports on standalone assertion modules.
 //
-// Runtime switches (plusargs):
-// - Disable all:         +KVIPS_AXI4_ASSERT_OFF
-// - Enable known checks: +KVIPS_AXI4_ASSERT_KNOWN
+// Rule numbers (A1..A22) refer to axi4/docs/vplan.yaml.  They run on every
+// simulator, Verilator included (compile with --assert).
+//
+// Runtime switches (plusargs, or the matching variable set through the
+// virtual interface in a test's build phase):
+//   +KVIPS_AXI4_ASSERT_OFF           disable all
+//   +KVIPS_AXI4_ASSERT_KNOWN         enable the X/Z checks (A14)
+//   +KVIPS_AXI4_ASSERT_BURST_OFF     disable the burst legality rules (A8-A12)
+//   +KVIPS_AXI4_ASSERT_EXCL_OFF      disable the exclusive-access rules (A13, A18)
+//   +KVIPS_AXI4_ASSERT_MAX_OUTS_W=n  A21: at most n outstanding writes
+//   +KVIPS_AXI4_ASSERT_MAX_OUTS_R=n  A21: at most n outstanding reads
+//   +KVIPS_AXI4_EXPECT_RULE=<n>      negative tests: count rule An instead of
+//                                    reporting $error
 //------------------------------------------------------------------------------
 
-bit kvips_axi4_assertions_on;
-bit kvips_axi4_known_checks_on;
-bit kvips_axi4_burst_checks_on;
-bit kvips_axi4_excl_checks_on;
-int unsigned kvips_axi4_max_outs_w;
-int unsigned kvips_axi4_max_outs_r;
+bit          kvips_axi4_assertions_on   = 1'b1;
+bit          kvips_axi4_known_checks_on = 1'b0;
+bit          kvips_axi4_burst_checks_on = 1'b1;
+bit          kvips_axi4_excl_checks_on  = 1'b1;
+int unsigned kvips_axi4_max_outs_w = 0;
+int unsigned kvips_axi4_max_outs_r = 0;
+int unsigned kvips_axi4_expect_rule = 0;
+int unsigned kvips_axi4_hits [0:31] = '{default: 0};
 
 localparam logic [1:0] KVIPS_AXI4_RESP_EXOKAY = 2'b01;
 
-initial begin
-  kvips_axi4_assertions_on   = !$test$plusargs("KVIPS_AXI4_ASSERT_OFF");
-  kvips_axi4_known_checks_on =  $test$plusargs("KVIPS_AXI4_ASSERT_KNOWN");
-  kvips_axi4_burst_checks_on = !$test$plusargs("KVIPS_AXI4_ASSERT_BURST_OFF");
-  kvips_axi4_excl_checks_on  = !$test$plusargs("KVIPS_AXI4_ASSERT_EXCL_OFF");
+function automatic void kvips_axi4_fail(int unsigned rule, string msg);
+  if (rule < 32) kvips_axi4_hits[rule]++;
+  if ((kvips_axi4_expect_rule != 0) && (rule == kvips_axi4_expect_rule))
+    $display("KVIPS_EXPECTED_FAIL AXI4_SVA A%0d @%0t: %s", rule, $time, msg);
+  else
+    $error("AXI4_SVA A%0d: %s", rule, msg);
+endfunction
 
-  kvips_axi4_max_outs_w = 0;
-  kvips_axi4_max_outs_r = 0;
+initial begin
+  if ($test$plusargs("KVIPS_AXI4_ASSERT_OFF"))       kvips_axi4_assertions_on   = 1'b0;
+  if ($test$plusargs("KVIPS_AXI4_ASSERT_KNOWN"))     kvips_axi4_known_checks_on = 1'b1;
+  if ($test$plusargs("KVIPS_AXI4_ASSERT_BURST_OFF")) kvips_axi4_burst_checks_on = 1'b0;
+  if ($test$plusargs("KVIPS_AXI4_ASSERT_EXCL_OFF"))  kvips_axi4_excl_checks_on  = 1'b0;
   void'($value$plusargs("KVIPS_AXI4_ASSERT_MAX_OUTS_W=%d", kvips_axi4_max_outs_w));
   void'($value$plusargs("KVIPS_AXI4_ASSERT_MAX_OUTS_R=%d", kvips_axi4_max_outs_r));
+  void'($value$plusargs("KVIPS_AXI4_EXPECT_RULE=%d", kvips_axi4_expect_rule));
 end
 
 `ifdef VERILATOR
@@ -74,10 +92,9 @@ function automatic bit kvips_wrap_addr_aligned(
   input logic [7:0]        len,
   input logic [2:0]        size
 );
-  longint unsigned container;
-  container = kvips_total_bytes(len, size);
-  if (container == 0) return 1'b1;
-  return (({1'b0, addr} % container) == 0);
+  // The spec requires a WRAP start address aligned to the size of each
+  // transfer (the wrap boundary itself need not be aligned).
+  return (({1'b0, addr} % kvips_bytes_per_beat(size)) == 0);
 endfunction
 
 // VALID/payload stability while stalled (VALID && !READY)
@@ -93,7 +110,8 @@ property kvips_p_aw_hold;
            $stable({mon_cb.awid, mon_cb.awaddr, mon_cb.awlen, mon_cb.awsize, mon_cb.awburst, mon_cb.awlock, mon_cb.awcache, mon_cb.awprot, mon_cb.awqos, mon_cb.awregion, mon_cb.awuser}));
 `endif
 endproperty
-a_kvips_aw_hold: assert property (kvips_p_aw_hold);
+a_kvips_aw_hold: assert property (kvips_p_aw_hold)
+  else kvips_axi4_fail(1, "AW payload changed or AWVALID dropped before AWREADY");
 
 property kvips_p_w_hold;
   @(`AXI4_CLK) disable iff (!areset_n || !kvips_axi4_assertions_on)
@@ -105,7 +123,8 @@ property kvips_p_w_hold;
       |=> (mon_cb.wvalid && $stable({mon_cb.wdata, mon_cb.wstrb, mon_cb.wlast, mon_cb.wuser}));
 `endif
 endproperty
-a_kvips_w_hold: assert property (kvips_p_w_hold);
+a_kvips_w_hold: assert property (kvips_p_w_hold)
+  else kvips_axi4_fail(2, "W payload changed or WVALID dropped before WREADY");
 
 property kvips_p_b_hold;
   @(`AXI4_CLK) disable iff (!areset_n || !kvips_axi4_assertions_on)
@@ -117,7 +136,8 @@ property kvips_p_b_hold;
       |=> (mon_cb.bvalid && $stable({mon_cb.bid, mon_cb.bresp, mon_cb.buser}));
 `endif
 endproperty
-a_kvips_b_hold: assert property (kvips_p_b_hold);
+a_kvips_b_hold: assert property (kvips_p_b_hold)
+  else kvips_axi4_fail(3, "B payload changed or BVALID dropped before BREADY");
 
 property kvips_p_ar_hold;
   @(`AXI4_CLK) disable iff (!areset_n || !kvips_axi4_assertions_on)
@@ -131,7 +151,8 @@ property kvips_p_ar_hold;
            $stable({mon_cb.arid, mon_cb.araddr, mon_cb.arlen, mon_cb.arsize, mon_cb.arburst, mon_cb.arlock, mon_cb.arcache, mon_cb.arprot, mon_cb.arqos, mon_cb.arregion, mon_cb.aruser}));
 `endif
 endproperty
-a_kvips_ar_hold: assert property (kvips_p_ar_hold);
+a_kvips_ar_hold: assert property (kvips_p_ar_hold)
+  else kvips_axi4_fail(4, "AR payload changed or ARVALID dropped before ARREADY");
 
 property kvips_p_r_hold;
   @(`AXI4_CLK) disable iff (!areset_n || !kvips_axi4_assertions_on)
@@ -143,7 +164,8 @@ property kvips_p_r_hold;
       |=> (mon_cb.rvalid && $stable({mon_cb.rid, mon_cb.rdata, mon_cb.rresp, mon_cb.rlast, mon_cb.ruser}));
 `endif
 endproperty
-a_kvips_r_hold: assert property (kvips_p_r_hold);
+a_kvips_r_hold: assert property (kvips_p_r_hold)
+  else kvips_axi4_fail(5, "R payload changed or RVALID dropped before RREADY");
 
 // Basic legality checks: SIZE vs DATA_W
 property kvips_p_aw_size_legal;
@@ -154,7 +176,8 @@ property kvips_p_aw_size_legal;
     mon_cb.awvalid |-> ((1 << mon_cb.awsize) <= STRB_W);
 `endif
 endproperty
-a_kvips_aw_size_legal: assert property (kvips_p_aw_size_legal);
+a_kvips_aw_size_legal: assert property (kvips_p_aw_size_legal)
+  else kvips_axi4_fail(6, "AWSIZE wider than the data bus");
 
 property kvips_p_ar_size_legal;
   @(`AXI4_CLK) disable iff (!areset_n || !kvips_axi4_assertions_on)
@@ -164,7 +187,8 @@ property kvips_p_ar_size_legal;
     mon_cb.arvalid |-> ((1 << mon_cb.arsize) <= STRB_W);
 `endif
 endproperty
-a_kvips_ar_size_legal: assert property (kvips_p_ar_size_legal);
+a_kvips_ar_size_legal: assert property (kvips_p_ar_size_legal)
+  else kvips_axi4_fail(6, "ARSIZE wider than the data bus");
 
 // Burst legality checks (AMBA4 AXI4 basics)
 property kvips_p_aw_burst_legal;
@@ -175,7 +199,8 @@ property kvips_p_aw_burst_legal;
     mon_cb.awvalid |-> (mon_cb.awburst inside {2'b00,2'b01,2'b10});
 `endif
 endproperty
-a_kvips_aw_burst_legal: assert property (kvips_p_aw_burst_legal);
+a_kvips_aw_burst_legal: assert property (kvips_p_aw_burst_legal)
+  else kvips_axi4_fail(7, "reserved AWBURST encoding");
 
 property kvips_p_ar_burst_legal;
   @(`AXI4_CLK) disable iff (!areset_n || !kvips_axi4_assertions_on || !kvips_axi4_burst_checks_on)
@@ -185,27 +210,30 @@ property kvips_p_ar_burst_legal;
     mon_cb.arvalid |-> (mon_cb.arburst inside {2'b00,2'b01,2'b10});
 `endif
 endproperty
-a_kvips_ar_burst_legal: assert property (kvips_p_ar_burst_legal);
+a_kvips_ar_burst_legal: assert property (kvips_p_ar_burst_legal)
+  else kvips_axi4_fail(7, "reserved ARBURST encoding");
 
 property kvips_p_aw_len_legal;
   @(`AXI4_CLK) disable iff (!areset_n || !kvips_axi4_assertions_on || !kvips_axi4_burst_checks_on)
 `ifdef VERILATOR
-    awvalid |-> ((awburst == 2'b01) ? (awlen <= 8'd255) : (awlen <= 8'd15));
+    (awvalid && (awburst != 2'b01)) |-> (awlen <= 8'd15);  // INCR may be 1..256 beats
 `else
-    mon_cb.awvalid |-> ((mon_cb.awburst == 2'b01) ? (mon_cb.awlen <= 8'd255) : (mon_cb.awlen <= 8'd15));
+    (mon_cb.awvalid && (mon_cb.awburst != 2'b01)) |-> (mon_cb.awlen <= 8'd15);  // INCR may be 1..256 beats
 `endif
 endproperty
-a_kvips_aw_len_legal: assert property (kvips_p_aw_len_legal);
+a_kvips_aw_len_legal: assert property (kvips_p_aw_len_legal)
+  else kvips_axi4_fail(8, "AWLEN illegal for the burst type");
 
 property kvips_p_ar_len_legal;
   @(`AXI4_CLK) disable iff (!areset_n || !kvips_axi4_assertions_on || !kvips_axi4_burst_checks_on)
 `ifdef VERILATOR
-    arvalid |-> ((arburst == 2'b01) ? (arlen <= 8'd255) : (arlen <= 8'd15));
+    (arvalid && (arburst != 2'b01)) |-> (arlen <= 8'd15);  // INCR may be 1..256 beats
 `else
-    mon_cb.arvalid |-> ((mon_cb.arburst == 2'b01) ? (mon_cb.arlen <= 8'd255) : (mon_cb.arlen <= 8'd15));
+    (mon_cb.arvalid && (mon_cb.arburst != 2'b01)) |-> (mon_cb.arlen <= 8'd15);  // INCR may be 1..256 beats
 `endif
 endproperty
-a_kvips_ar_len_legal: assert property (kvips_p_ar_len_legal);
+a_kvips_ar_len_legal: assert property (kvips_p_ar_len_legal)
+  else kvips_axi4_fail(8, "ARLEN illegal for the burst type");
 
 property kvips_p_aw_transaction_size_legal;
   @(`AXI4_CLK) disable iff (!areset_n || !kvips_axi4_assertions_on || !kvips_axi4_burst_checks_on)
@@ -215,7 +243,8 @@ property kvips_p_aw_transaction_size_legal;
     mon_cb.awvalid |-> kvips_transaction_size_legal(mon_cb.awlen, mon_cb.awsize);
 `endif
 endproperty
-a_kvips_aw_transaction_size_legal: assert property (kvips_p_aw_transaction_size_legal);
+a_kvips_aw_transaction_size_legal: assert property (kvips_p_aw_transaction_size_legal)
+  else kvips_axi4_fail(9, "write burst larger than 4KB");
 
 property kvips_p_ar_transaction_size_legal;
   @(`AXI4_CLK) disable iff (!areset_n || !kvips_axi4_assertions_on || !kvips_axi4_burst_checks_on)
@@ -225,7 +254,8 @@ property kvips_p_ar_transaction_size_legal;
     mon_cb.arvalid |-> kvips_transaction_size_legal(mon_cb.arlen, mon_cb.arsize);
 `endif
 endproperty
-a_kvips_ar_transaction_size_legal: assert property (kvips_p_ar_transaction_size_legal);
+a_kvips_ar_transaction_size_legal: assert property (kvips_p_ar_transaction_size_legal)
+  else kvips_axi4_fail(9, "read burst larger than 4KB");
 
 property kvips_p_aw_wrap_len_legal;
   @(`AXI4_CLK) disable iff (!areset_n || !kvips_axi4_assertions_on || !kvips_axi4_burst_checks_on)
@@ -235,7 +265,8 @@ property kvips_p_aw_wrap_len_legal;
     mon_cb.awvalid |-> ((mon_cb.awburst == 2'b10) ? kvips_wrap_len_legal(mon_cb.awlen) : 1'b1);
 `endif
 endproperty
-a_kvips_aw_wrap_len_legal: assert property (kvips_p_aw_wrap_len_legal);
+a_kvips_aw_wrap_len_legal: assert property (kvips_p_aw_wrap_len_legal)
+  else kvips_axi4_fail(10, "WRAP write burst length not 2, 4, 8 or 16");
 
 property kvips_p_ar_wrap_len_legal;
   @(`AXI4_CLK) disable iff (!areset_n || !kvips_axi4_assertions_on || !kvips_axi4_burst_checks_on)
@@ -245,7 +276,8 @@ property kvips_p_ar_wrap_len_legal;
     mon_cb.arvalid |-> ((mon_cb.arburst == 2'b10) ? kvips_wrap_len_legal(mon_cb.arlen) : 1'b1);
 `endif
 endproperty
-a_kvips_ar_wrap_len_legal: assert property (kvips_p_ar_wrap_len_legal);
+a_kvips_ar_wrap_len_legal: assert property (kvips_p_ar_wrap_len_legal)
+  else kvips_axi4_fail(10, "WRAP read burst length not 2, 4, 8 or 16");
 
 property kvips_p_aw_wrap_addr_aligned;
   @(`AXI4_CLK) disable iff (!areset_n || !kvips_axi4_assertions_on || !kvips_axi4_burst_checks_on)
@@ -255,7 +287,8 @@ property kvips_p_aw_wrap_addr_aligned;
     mon_cb.awvalid |-> ((mon_cb.awburst == 2'b10) ? kvips_wrap_addr_aligned(mon_cb.awaddr, mon_cb.awlen, mon_cb.awsize) : 1'b1);
 `endif
 endproperty
-a_kvips_aw_wrap_addr_aligned: assert property (kvips_p_aw_wrap_addr_aligned);
+a_kvips_aw_wrap_addr_aligned: assert property (kvips_p_aw_wrap_addr_aligned)
+  else kvips_axi4_fail(11, "WRAP write address not aligned to the transfer size");
 
 property kvips_p_ar_wrap_addr_aligned;
   @(`AXI4_CLK) disable iff (!areset_n || !kvips_axi4_assertions_on || !kvips_axi4_burst_checks_on)
@@ -265,7 +298,8 @@ property kvips_p_ar_wrap_addr_aligned;
     mon_cb.arvalid |-> ((mon_cb.arburst == 2'b10) ? kvips_wrap_addr_aligned(mon_cb.araddr, mon_cb.arlen, mon_cb.arsize) : 1'b1);
 `endif
 endproperty
-a_kvips_ar_wrap_addr_aligned: assert property (kvips_p_ar_wrap_addr_aligned);
+a_kvips_ar_wrap_addr_aligned: assert property (kvips_p_ar_wrap_addr_aligned)
+  else kvips_axi4_fail(11, "WRAP read address not aligned to the transfer size");
 
 property kvips_p_aw_no_4kb_cross;
   @(`AXI4_CLK) disable iff (!areset_n || !kvips_axi4_assertions_on || !kvips_axi4_burst_checks_on)
@@ -275,7 +309,8 @@ property kvips_p_aw_no_4kb_cross;
     mon_cb.awvalid |-> (!kvips_crosses_4kb(mon_cb.awaddr, mon_cb.awlen, mon_cb.awsize, mon_cb.awburst));
 `endif
 endproperty
-a_kvips_aw_no_4kb_cross: assert property (kvips_p_aw_no_4kb_cross);
+a_kvips_aw_no_4kb_cross: assert property (kvips_p_aw_no_4kb_cross)
+  else kvips_axi4_fail(12, "write burst crosses a 4KB boundary");
 
 property kvips_p_ar_no_4kb_cross;
   @(`AXI4_CLK) disable iff (!areset_n || !kvips_axi4_assertions_on || !kvips_axi4_burst_checks_on)
@@ -285,7 +320,8 @@ property kvips_p_ar_no_4kb_cross;
     mon_cb.arvalid |-> (!kvips_crosses_4kb(mon_cb.araddr, mon_cb.arlen, mon_cb.arsize, mon_cb.arburst));
 `endif
 endproperty
-a_kvips_ar_no_4kb_cross: assert property (kvips_p_ar_no_4kb_cross);
+a_kvips_ar_no_4kb_cross: assert property (kvips_p_ar_no_4kb_cross)
+  else kvips_axi4_fail(12, "read burst crosses a 4KB boundary");
 
 // Exclusive access restrictions (AXI4, conservative checks)
 property kvips_p_aw_excl_restrictions;
@@ -306,7 +342,8 @@ property kvips_p_aw_excl_restrictions;
       (!kvips_crosses_4kb(mon_cb.awaddr, mon_cb.awlen, mon_cb.awsize, mon_cb.awburst));
 `endif
 endproperty
-a_kvips_aw_excl_restrictions: assert property (kvips_p_aw_excl_restrictions);
+a_kvips_aw_excl_restrictions: assert property (kvips_p_aw_excl_restrictions)
+  else kvips_axi4_fail(13, "exclusive write breaks the exclusive-access restrictions");
 
 property kvips_p_ar_excl_restrictions;
   @(`AXI4_CLK) disable iff (!areset_n || !kvips_axi4_assertions_on || !kvips_axi4_excl_checks_on)
@@ -326,7 +363,8 @@ property kvips_p_ar_excl_restrictions;
       (!kvips_crosses_4kb(mon_cb.araddr, mon_cb.arlen, mon_cb.arsize, mon_cb.arburst));
 `endif
 endproperty
-a_kvips_ar_excl_restrictions: assert property (kvips_p_ar_excl_restrictions);
+a_kvips_ar_excl_restrictions: assert property (kvips_p_ar_excl_restrictions)
+  else kvips_axi4_fail(13, "exclusive read breaks the exclusive-access restrictions");
 
 // Optional X/Z checks
 property kvips_p_known_aw;
@@ -337,7 +375,8 @@ property kvips_p_known_aw;
     mon_cb.awvalid |-> (!$isunknown({mon_cb.awid, mon_cb.awaddr, mon_cb.awlen, mon_cb.awsize, mon_cb.awburst}));
 `endif
 endproperty
-a_kvips_known_aw: assert property (kvips_p_known_aw);
+a_kvips_known_aw: assert property (kvips_p_known_aw)
+  else kvips_axi4_fail(14, "X/Z on AW while AWVALID");
 
 property kvips_p_known_w;
   @(`AXI4_CLK) disable iff (!areset_n || !kvips_axi4_assertions_on || !kvips_axi4_known_checks_on)
@@ -347,7 +386,8 @@ property kvips_p_known_w;
     mon_cb.wvalid |-> (!$isunknown({mon_cb.wdata, mon_cb.wstrb, mon_cb.wlast}));
 `endif
 endproperty
-a_kvips_known_w: assert property (kvips_p_known_w);
+a_kvips_known_w: assert property (kvips_p_known_w)
+  else kvips_axi4_fail(14, "X/Z on W while WVALID");
 
 property kvips_p_known_ar;
   @(`AXI4_CLK) disable iff (!areset_n || !kvips_axi4_assertions_on || !kvips_axi4_known_checks_on)
@@ -357,7 +397,8 @@ property kvips_p_known_ar;
     mon_cb.arvalid |-> (!$isunknown({mon_cb.arid, mon_cb.araddr, mon_cb.arlen, mon_cb.arsize, mon_cb.arburst}));
 `endif
 endproperty
-a_kvips_known_ar: assert property (kvips_p_known_ar);
+a_kvips_known_ar: assert property (kvips_p_known_ar)
+  else kvips_axi4_fail(14, "X/Z on AR while ARVALID");
 
 property kvips_p_known_r;
   @(`AXI4_CLK) disable iff (!areset_n || !kvips_axi4_assertions_on || !kvips_axi4_known_checks_on)
@@ -367,7 +408,8 @@ property kvips_p_known_r;
     mon_cb.rvalid |-> (!$isunknown({mon_cb.rid, mon_cb.rdata, mon_cb.rlast, mon_cb.rresp}));
 `endif
 endproperty
-a_kvips_known_r: assert property (kvips_p_known_r);
+a_kvips_known_r: assert property (kvips_p_known_r)
+  else kvips_axi4_fail(14, "X/Z on R while RVALID");
 
 property kvips_p_known_b;
   @(`AXI4_CLK) disable iff (!areset_n || !kvips_axi4_assertions_on || !kvips_axi4_known_checks_on)
@@ -377,7 +419,8 @@ property kvips_p_known_b;
     mon_cb.bvalid |-> (!$isunknown({mon_cb.bid, mon_cb.bresp}));
 `endif
 endproperty
-a_kvips_known_b: assert property (kvips_p_known_b);
+a_kvips_known_b: assert property (kvips_p_known_b)
+  else kvips_axi4_fail(14, "X/Z on B while BVALID");
 
 // -----------------------------------------------------------------------------
 // Stateful protocol checks (portable "compliance" starter set)
@@ -421,26 +464,28 @@ always_ff @(posedge aclk) begin
 
     if (wvalid && wready) begin
       if (kvips_wr_fifo.size() == 0) begin
-        $error("KVIPS_AXI4_ASSERT: W beat seen with no outstanding AW");
+        kvips_axi4_fail(15, "W beat with no outstanding AW");
       end else begin
         kvips_wr_ctx_t ctx;
         ctx = kvips_wr_fifo[0];
         if (ctx.beats_left == 0) begin
-          $error("KVIPS_AXI4_ASSERT: W beat overflow (beats_left==0)");
+          kvips_axi4_fail(15, "more W beats than AWLEN+1");
         end else begin
           if ((ctx.beats_left == 1) && !wlast) begin
-            $error("KVIPS_AXI4_ASSERT: Missing WLAST on final W beat");
+            kvips_axi4_fail(16, "WLAST missing on the final W beat");
           end
           if ((ctx.beats_left != 1) && wlast) begin
-            $error("KVIPS_AXI4_ASSERT: Unexpected WLAST before final W beat");
+            kvips_axi4_fail(16, "WLAST before the final W beat");
           end
           ctx.beats_left--;
           kvips_wr_fifo[0] = ctx;
         end
-        if (wlast) begin
+        // The burst ends on WLAST or, if WLAST is missing, on its last
+        // counted beat, so one fault does not cascade into later bursts.
+        if (wlast || (kvips_wr_fifo[0].beats_left == 0)) begin
           // Require the FIFO front to complete.
           if (kvips_wr_fifo[0].beats_left != 0) begin
-            $error("KVIPS_AXI4_ASSERT: WLAST asserted but beats_left != 0 after decrement");
+            kvips_axi4_fail(16, "WLAST with beats still to come");
           end
           // Mark this write as "data complete" for BID matching.
           kvips_wr_done_lock_q[kvips_wr_fifo[0].id].push_back(kvips_wr_fifo[0].lock);
@@ -454,12 +499,12 @@ always_ff @(posedge aclk) begin
     // -----------------
     if (bvalid && bready) begin
       if (!(kvips_wr_done_lock_q.exists(bid)) || (kvips_wr_done_lock_q[bid].size() == 0)) begin
-        $error("KVIPS_AXI4_ASSERT: B seen with BID having no completed write data");
+        kvips_axi4_fail(17, "B response before the write data completed (or unknown BID)");
       end else begin
         bit lock_seen;
         lock_seen = kvips_wr_done_lock_q[bid].pop_front();
         if ((bresp == KVIPS_AXI4_RESP_EXOKAY) && !lock_seen) begin
-          $error("KVIPS_AXI4_ASSERT: BRESP=EXOKAY observed for non-exclusive write");
+          kvips_axi4_fail(18, "EXOKAY on a write that was not exclusive");
         end
       end
       if (kvips_outs_w != 0) kvips_outs_w <= kvips_outs_w - 1;
@@ -476,27 +521,27 @@ always_ff @(posedge aclk) begin
 
     if (rvalid && rready) begin
       if (!(kvips_rd_beats_q.exists(rid)) || (kvips_rd_beats_q[rid].size() == 0)) begin
-        $error("KVIPS_AXI4_ASSERT: R beat seen with no outstanding AR for RID");
+        kvips_axi4_fail(19, "R beat with no outstanding AR for its RID");
       end else begin
         int unsigned beats_left;
         bit lock_seen;
         beats_left = kvips_rd_beats_q[rid][0];
         lock_seen  = kvips_rd_lock_q[rid][0];
         if ((beats_left == 1) && !rlast) begin
-          $error("KVIPS_AXI4_ASSERT: Missing RLAST on final R beat");
+          kvips_axi4_fail(20, "RLAST missing on the final R beat");
         end
         if ((beats_left != 1) && rlast) begin
-          $error("KVIPS_AXI4_ASSERT: Unexpected RLAST before final R beat");
+          kvips_axi4_fail(20, "RLAST before the final R beat");
         end
         if (kvips_axi4_excl_checks_on && (rresp == KVIPS_AXI4_RESP_EXOKAY) && !lock_seen) begin
-          $error("KVIPS_AXI4_ASSERT: RRESP=EXOKAY observed for non-exclusive read");
+          kvips_axi4_fail(18, "EXOKAY on a read that was not exclusive");
         end
         if (beats_left == 0) begin
-          $error("KVIPS_AXI4_ASSERT: R beat overflow (beats_left==0)");
+          kvips_axi4_fail(19, "more R beats than ARLEN+1");
         end else begin
           kvips_rd_beats_q[rid][0] = beats_left - 1;
         end
-        if (rlast) begin
+        if (rlast || (beats_left == 1)) begin  // RLAST, or its last counted beat
           void'(kvips_rd_beats_q[rid].pop_front());
           void'(kvips_rd_lock_q[rid].pop_front());
           if (kvips_outs_r != 0) kvips_outs_r <= kvips_outs_r - 1;
@@ -509,14 +554,25 @@ end
 // Optional outstanding-limit checks (set via plusargs).
 property kvips_p_outs_w_limit;
   @(`AXI4_CLK) disable iff (!areset_n || !kvips_axi4_assertions_on)
-    (kvips_axi4_max_outs_w == 0) or (kvips_outs_w <= kvips_axi4_max_outs_w);
+    ((kvips_axi4_max_outs_w == 0) || (kvips_outs_w <= kvips_axi4_max_outs_w));
 endproperty
-a_kvips_outs_w_limit: assert property (kvips_p_outs_w_limit);
+a_kvips_outs_w_limit: assert property (kvips_p_outs_w_limit)
+  else kvips_axi4_fail(21, "outstanding writes above +KVIPS_AXI4_ASSERT_MAX_OUTS_W");
 
 property kvips_p_outs_r_limit;
   @(`AXI4_CLK) disable iff (!areset_n || !kvips_axi4_assertions_on)
-    (kvips_axi4_max_outs_r == 0) or (kvips_outs_r <= kvips_axi4_max_outs_r);
+    ((kvips_axi4_max_outs_r == 0) || (kvips_outs_r <= kvips_axi4_max_outs_r));
 endproperty
-a_kvips_outs_r_limit: assert property (kvips_p_outs_r_limit);
+a_kvips_outs_r_limit: assert property (kvips_p_outs_r_limit)
+  else kvips_axi4_fail(21, "outstanding reads above +KVIPS_AXI4_ASSERT_MAX_OUTS_R");
+
+// A22: VALIDs are low while reset is held, and none rises before the first
+// rising edge with ARESETn high.  Synchronous logic needs one edge to see
+// reset, so the check starts with the second cycle of reset.
+bit kvips_axi4_in_reset_q = 1'b1;
+always @(posedge aclk) kvips_axi4_in_reset_q <= !areset_n;
+a_kvips_valid_low_in_reset: assert property (@(posedge aclk) disable iff (!kvips_axi4_assertions_on)
+  kvips_axi4_in_reset_q |-> !(awvalid || wvalid || arvalid || bvalid || rvalid))
+  else kvips_axi4_fail(22, "a VALID signal is high during reset or on the edge it ends");
 
 `undef AXI4_CLK

@@ -1530,4 +1530,281 @@ package tb_pkg;
     endtask
   endclass
 
+
+  //----------------------------------------------------------------------------
+  // Negative tests for the AXI4 assertion catalogue (A1-A22, axi4/docs/vplan.yaml).
+  //
+  // The KVIPS agents are switched to monitor-only and the test drives every
+  // AXI4 signal itself (a scripted bus), so each test can break exactly one
+  // rule.  A test passes only if its own rule fires and no other does.
+  //----------------------------------------------------------------------------
+  class axi4_neg_base_test extends axi4_b2b_base_test;
+    `uvm_component_utils(axi4_neg_base_test)
+    int unsigned rule;
+    bit          x_fault;
+    string       na_reason;   // set when the fault cannot be shown on this bench
+    function new(string name, uvm_component parent); super.new(name, parent); endfunction
+
+    virtual function void post_build_cfg();
+      env_cfg.agent_cfgs[0].is_master = 1'b0;   // monitor only
+      env_cfg.agent_cfgs[1].is_slave  = 1'b0;   // monitor only
+      env_cfg.agent_cfgs[0].monitor_enable = 1'b0;
+      uvm_config_db#(bit)::set(this, "sb", "enable", 1'b0);
+    endfunction
+
+    function bit not_applicable(output string why);
+      why = na_reason;
+`ifdef VERILATOR
+      if (x_fault) why = "checks X/Z values; Verilator is 2-state, so this fault cannot be seen here. Run on a 4-state simulator.";
+`endif
+      return (why != "");
+    endfunction
+
+    function void end_of_elaboration_phase(uvm_phase phase);
+      super.end_of_elaboration_phase(phase);
+      vif.kvips_axi4_expect_rule = rule;
+    endfunction
+
+    // ---- scripted bus ------------------------------------------------------
+    task automatic nedge(); @(negedge vif.aclk); endtask
+
+    task automatic bus_idle();
+      vif.awvalid <= 0; vif.wvalid <= 0; vif.arvalid <= 0;
+      vif.bvalid  <= 0; vif.rvalid <= 0;
+      vif.awready <= 1; vif.wready <= 1; vif.arready <= 1;
+      vif.bready  <= 1; vif.rready <= 1;
+      vif.wlast <= 0; vif.rlast <= 0;
+      vif.awlock <= 0; vif.arlock <= 0;
+      vif.awcache <= 0; vif.arcache <= 0; vif.awprot <= 0; vif.arprot <= 0;
+      vif.awqos <= 0; vif.arqos <= 0; vif.awregion <= 0; vif.arregion <= 0;
+      vif.awuser <= 0; vif.aruser <= 0; vif.wuser <= 0; vif.buser <= 0; vif.ruser <= 0;
+      vif.wstrb <= '1; vif.bresp <= 0; vif.rresp <= 0;
+    endtask
+
+    // AW handshake (awready is high unless wait > 0).
+    task automatic aw(logic [ID_W-1:0] id, logic [ADDR_W-1:0] addr, logic [7:0] len, logic [2:0] size,
+                      logic [1:0] burst, bit lock = 0, int unsigned wait_c = 0, bit change = 0);
+      nedge();
+      vif.awid <= id; vif.awaddr <= addr; vif.awlen <= len; vif.awsize <= size;
+      vif.awburst <= burst; vif.awlock <= lock; vif.awprot <= 3'b000; vif.awvalid <= 1;
+      vif.awready <= (wait_c == 0);
+      for (int unsigned i = 0; i < wait_c; i++) begin
+        nedge();
+        if (change && (i == 0)) vif.awprot <= 3'b001;
+        if (i == wait_c - 1) vif.awready <= 1;
+      end
+      nedge(); vif.awvalid <= 0;
+    endtask
+
+    task automatic w_beat(logic [DATA_W-1:0] data, bit last, int unsigned wait_c = 0, bit change = 0);
+      nedge();
+      vif.wdata <= data; vif.wlast <= last; vif.wvalid <= 1; vif.wready <= (wait_c == 0);
+      for (int unsigned i = 0; i < wait_c; i++) begin
+        nedge();
+        if (change && (i == 0)) vif.wdata <= ~data;
+        if (i == wait_c - 1) vif.wready <= 1;
+      end
+      nedge(); vif.wvalid <= 0; vif.wlast <= 0;
+    endtask
+
+    task automatic w_burst(int unsigned beats, bit drop_last = 0);
+      for (int unsigned i = 0; i < beats; i++)
+        w_beat(64'h1000 + i, (i == beats - 1) && !drop_last);
+    endtask
+
+    task automatic b(logic [ID_W-1:0] id, logic [1:0] resp = 2'b00, int unsigned wait_c = 0, bit change = 0);
+      nedge();
+      vif.bid <= id; vif.bresp <= resp; vif.bvalid <= 1; vif.bready <= (wait_c == 0);
+      for (int unsigned i = 0; i < wait_c; i++) begin
+        nedge();
+        if (change && (i == 0)) vif.bresp <= 2'b10;
+        if (i == wait_c - 1) vif.bready <= 1;
+      end
+      nedge(); vif.bvalid <= 0;
+    endtask
+
+    task automatic ar(logic [ID_W-1:0] id, logic [ADDR_W-1:0] addr, logic [7:0] len, logic [2:0] size,
+                      logic [1:0] burst, bit lock = 0, int unsigned wait_c = 0, bit change = 0);
+      nedge();
+      vif.arid <= id; vif.araddr <= addr; vif.arlen <= len; vif.arsize <= size;
+      vif.arburst <= burst; vif.arlock <= lock; vif.arprot <= 3'b000; vif.arvalid <= 1;
+      vif.arready <= (wait_c == 0);
+      for (int unsigned i = 0; i < wait_c; i++) begin
+        nedge();
+        if (change && (i == 0)) vif.arprot <= 3'b001;
+        if (i == wait_c - 1) vif.arready <= 1;
+      end
+      nedge(); vif.arvalid <= 0;
+    endtask
+
+    task automatic r_beat(logic [ID_W-1:0] id, logic [DATA_W-1:0] data, bit last, logic [1:0] resp = 2'b00,
+                          int unsigned wait_c = 0, bit change = 0);
+      nedge();
+      vif.rid <= id; vif.rdata <= data; vif.rresp <= resp; vif.rlast <= last; vif.rvalid <= 1;
+      vif.rready <= (wait_c == 0);
+      for (int unsigned i = 0; i < wait_c; i++) begin
+        nedge();
+        if (change && (i == 0)) vif.rdata <= ~data;
+        if (i == wait_c - 1) vif.rready <= 1;
+      end
+      nedge(); vif.rvalid <= 0; vif.rlast <= 0;
+    endtask
+
+    task automatic r_burst(logic [ID_W-1:0] id, int unsigned beats, bit drop_last = 0);
+      for (int unsigned i = 0; i < beats; i++)
+        r_beat(id, 64'h2000 + i, (i == beats - 1) && !drop_last);
+    endtask
+
+    // A legal write and read, so every test also shows clean traffic passes.
+    task automatic legal_traffic();
+      aw(1, 32'h100, 8'd3, 3'd3, 2'b01);
+      w_burst(4);
+      b(1);
+      ar(2, 32'h100, 8'd3, 3'd3, 2'b01);
+      r_burst(2, 4);
+    endtask
+
+    virtual task scenario();
+    endtask
+
+    task run_phase(uvm_phase phase);
+      phase.raise_objection(this);
+      bus_idle();
+      @(posedge vif.areset_n);
+      repeat (2) nedge();
+      legal_traffic();
+      if (!not_applicable(na_reason)) scenario();
+      repeat (5) nedge();
+      phase.drop_objection(this);
+    endtask
+
+    function void check_phase(uvm_phase phase);
+      string why;
+      super.check_phase(phase);
+      if (not_applicable(why)) begin
+        `uvm_info("AXI4_NEG", $sformatf("A%0d %s", rule, why), UVM_LOW)
+        for (int i = 0; i < 32; i++)
+          if (vif.kvips_axi4_hits[i] != 0) `uvm_error("AXI4_NEG", $sformatf("legal traffic tripped A%0d", i))
+        return;
+      end
+      if (vif.kvips_axi4_hits[rule] == 0)
+        `uvm_error("AXI4_NEG", $sformatf("%s did not trip assertion A%0d", get_type_name(), rule))
+      else
+        `uvm_info("AXI4_NEG", $sformatf("A%0d fired %0d time(s), as expected", rule, vif.kvips_axi4_hits[rule]), UVM_LOW)
+      for (int i = 0; i < 32; i++)
+        if ((i != rule) && (vif.kvips_axi4_hits[i] != 0))
+          `uvm_error("AXI4_NEG", $sformatf("%s also tripped A%0d", get_type_name(), i))
+    endfunction
+  endclass
+
+`define AXI4_NEG_TEST(NAME, RULE, BODY) \
+  class NAME extends axi4_neg_base_test; \
+    `uvm_component_utils(NAME) \
+    function new(string name, uvm_component parent); super.new(name, parent); rule = RULE; endfunction \
+    virtual task scenario(); BODY endtask \
+  endclass
+
+  `AXI4_NEG_TEST(axi4_neg_a1_aw_change_test, 1,
+    aw(3, 32'h200, 8'd0, 3'd3, 2'b01, 0, 3, 1); w_burst(1); b(3);)
+  `AXI4_NEG_TEST(axi4_neg_a2_w_change_test, 2,
+    aw(3, 32'h200, 8'd0, 3'd3, 2'b01); w_beat(64'h55, 1, 3, 1); b(3);)
+  `AXI4_NEG_TEST(axi4_neg_a3_b_change_test, 3,
+    aw(3, 32'h200, 8'd0, 3'd3, 2'b01); w_burst(1); b(3, 2'b00, 3, 1);)
+  `AXI4_NEG_TEST(axi4_neg_a4_ar_change_test, 4,
+    ar(3, 32'h200, 8'd0, 3'd3, 2'b01, 0, 3, 1); r_burst(3, 1);)
+  `AXI4_NEG_TEST(axi4_neg_a5_r_change_test, 5,
+    ar(3, 32'h200, 8'd0, 3'd3, 2'b01); r_beat(3, 64'h77, 1, 2'b00, 3, 1);)
+  `AXI4_NEG_TEST(axi4_neg_a6_size_wider_than_bus_test, 6,
+    ar(3, 32'h200, 8'd0, 3'd4, 2'b01); r_burst(3, 1);)
+  `AXI4_NEG_TEST(axi4_neg_a7_reserved_burst_test, 7,
+    ar(3, 32'h200, 8'd0, 3'd3, 2'b11); r_burst(3, 1);)
+  `AXI4_NEG_TEST(axi4_neg_a8_fixed_too_long_test, 8,
+    ar(3, 32'h200, 8'd16, 3'd3, 2'b00); r_burst(3, 17);)
+  `AXI4_NEG_TEST(axi4_neg_a10_wrap_len_test, 10,
+    ar(3, 32'h200, 8'd2, 3'd3, 2'b10); r_burst(3, 3);)
+  `AXI4_NEG_TEST(axi4_neg_a11_wrap_unaligned_test, 11,
+    ar(3, 32'h201, 8'd3, 3'd3, 2'b10); r_burst(3, 4);)
+  `AXI4_NEG_TEST(axi4_neg_a12_cross_4kb_test, 12,
+    ar(3, 32'hFF8, 8'd1, 3'd3, 2'b01); r_burst(3, 2);)
+  `AXI4_NEG_TEST(axi4_neg_a13_exclusive_too_long_test, 13,
+    ar(3, 32'h200, 8'd16, 3'd2, 2'b01, 1); r_burst(3, 17);)
+  `AXI4_NEG_TEST(axi4_neg_a15_w_without_aw_test, 15,
+    w_beat(64'h99, 1);)
+  `AXI4_NEG_TEST(axi4_neg_a16_wlast_missing_test, 16,
+    aw(3, 32'h200, 8'd1, 3'd3, 2'b01); w_burst(2, 1); b(3);)
+  `AXI4_NEG_TEST(axi4_neg_a17_b_before_data_test, 17,
+    aw(3, 32'h200, 8'd0, 3'd3, 2'b01); b(3); w_burst(1);)
+  `AXI4_NEG_TEST(axi4_neg_a18_exokay_not_exclusive_test, 18,
+    aw(3, 32'h200, 8'd0, 3'd3, 2'b01); w_burst(1); b(3, 2'b01);)
+  `AXI4_NEG_TEST(axi4_neg_a19_r_without_ar_test, 19,
+    r_beat(5, 64'h11, 1);)
+  `AXI4_NEG_TEST(axi4_neg_a20_rlast_missing_test, 20,
+    ar(3, 32'h200, 8'd1, 3'd3, 2'b01); r_burst(3, 2, 1);)
+
+  // A9 (burst larger than 4KB) needs 256 beats wider than 16 bytes; this
+  // bench has a 64-bit bus, so the largest legal burst is 2KB.
+  class axi4_neg_a9_over_4kb_test extends axi4_neg_base_test;
+    `uvm_component_utils(axi4_neg_a9_over_4kb_test)
+    function new(string name, uvm_component parent);
+      super.new(name, parent); rule = 9;
+      if ((DATA_W / 8) * 256 <= 4096)
+        na_reason = "needs a data bus wider than 128 bits (a 256-beat burst of the widest legal size is at most 4KB here).";
+    endfunction
+    virtual task scenario();
+      ar(3, 32'h0, 8'd255, 3'($clog2(DATA_W/8)), 2'b01);
+      r_burst(3, 256);
+    endtask
+  endclass
+
+  // A14: X/Z checks need a 4-state simulator.
+  class axi4_neg_a14_x_ctrl_test extends axi4_neg_base_test;
+    `uvm_component_utils(axi4_neg_a14_x_ctrl_test)
+    function new(string name, uvm_component parent); super.new(name, parent); rule = 14; x_fault = 1; endfunction
+    function void end_of_elaboration_phase(uvm_phase phase);
+      super.end_of_elaboration_phase(phase);
+      vif.kvips_axi4_known_checks_on = 1'b1;
+    endfunction
+    virtual task scenario();
+      nedge(); vif.awaddr <= 'x; vif.awid <= 3; vif.awlen <= 0; vif.awsize <= 3; vif.awburst <= 2'b01; vif.awvalid <= 1;
+      nedge(); vif.awvalid <= 0;
+      w_burst(1); b(3);
+    endtask
+  endclass
+
+  // A21 is a profile rule: with at most one outstanding write allowed, a
+  // second AW before the first B trips it.
+  class axi4_neg_a21_outstanding_test extends axi4_neg_base_test;
+    `uvm_component_utils(axi4_neg_a21_outstanding_test)
+    function new(string name, uvm_component parent); super.new(name, parent); rule = 21; endfunction
+    function void end_of_elaboration_phase(uvm_phase phase);
+      super.end_of_elaboration_phase(phase);
+      vif.kvips_axi4_max_outs_w = 1;
+    endfunction
+    virtual task scenario();
+      aw(3, 32'h200, 8'd0, 3'd3, 2'b01);
+      aw(4, 32'h300, 8'd0, 3'd3, 2'b01);
+      w_burst(1); w_burst(1);
+      b(3); b(4);
+    endtask
+  endclass
+
+  // A22: AWVALID high while reset is held.
+  class axi4_neg_a22_valid_in_reset_test extends axi4_neg_base_test;
+    `uvm_component_utils(axi4_neg_a22_valid_in_reset_test)
+    function new(string name, uvm_component parent); super.new(name, parent); rule = 22; endfunction
+    task run_phase(uvm_phase phase);
+      phase.raise_objection(this);
+      bus_idle();
+      repeat (3) nedge();          // reset is held for 10 cycles in top
+      vif.awvalid <= 1;
+      nedge();
+      vif.awvalid <= 0;
+      @(posedge vif.areset_n);
+      repeat (2) nedge();
+      legal_traffic();
+      repeat (5) nedge();
+      phase.drop_objection(this);
+    endtask
+  endclass
+
 endpackage

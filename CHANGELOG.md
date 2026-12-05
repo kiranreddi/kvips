@@ -18,8 +18,12 @@ All notable changes to KVIPS. Dates are release dates; the format follows
 - APB assertion catalogue P1-P12 and AHB catalogue H1-H14, compiled under
   Verilator, each rule with a fault-injection negative test (`apb_fault_e`,
   `ahb_fault_e`; off by default).
-- Verification plans (`<protocol>/docs/vplan.yaml`) for APB, AHB, AXI4-Lite
-  and AXI4-Stream, checked by `scripts/check_vplan.py` in CI.
+- AXI4 assertion catalogue A1-A22, now compiled under Verilator, with a
+  scripted-bus negative test per rule. A22 (VALIDs low in reset) is new.
+- Verification plans (`<protocol>/docs/vplan.yaml`) for APB, AHB, AXI4,
+  AXI4-Lite and AXI4-Stream, checked by `scripts/check_vplan.py` in CI. The
+  checker accepts a list of assertions per rule and `fail:N` for rules
+  checked by procedural code through the fail hook.
 
 ### Fixed
 - AHB: the Verilator code paths of the master, slave, monitor and example
@@ -34,6 +38,10 @@ All notable changes to KVIPS. Dates are release dates; the format follows
 - APB example DUT range-checked reads using PSTRB.
 - AHB coverage test: its error window was outside the generated address
   range, and `err_pct = 100` made every transfer an error.
+
+- AXI4: A11 demanded alignment of a WRAP start address to the whole wrap
+  container; the spec only requires alignment to the transfer size.
+- AXI4: the outstanding-limit check (A21) could never fire on Verilator.
 
 ### Changed
 - APB and AHB example run scripts compile with `--assert`, so the interface

@@ -112,11 +112,19 @@ def check(path):
         return re.search(pat, cov) or re.search(r"\b(?:cp_)?" + re.escape(name) + r"\s*:\s*coverpoint", cov)
 
     mentioned = set()
+    fail_ids = set()
     for kind in ("rules", "features"):
         for r in doc.get(kind, []):
             rid = r.get("id", "?")
-            a = r.get("assertion")
-            if a:
+            for a in as_list(r.get("assertion")):
+                if a.startswith("fail:"):
+                    # Checked by procedural code that reports through the
+                    # protocol's fail hook, e.g. kvips_axi4_fail(15, ...).
+                    n = a.split(":", 1)[1]
+                    fail_ids.add(n)
+                    if not re.search(r"_fail\(\s*" + re.escape(n) + r"\s*,", sva):
+                        problems.append(f"{rid}: no fail-hook report for rule {n} in {doc['assertions_file']}")
+                    continue
                 mentioned.add(a)
                 if not re.search(r"\b" + re.escape(a) + r"\s*:\s*assert\b", sva):
                     problems.append(f"{rid}: assertion {a} not found in {doc['assertions_file']}")
@@ -136,6 +144,12 @@ def check(path):
     for a in re.findall(r"^\s*(\w+)\s*:\s*assert\s+property", sva, re.M):
         if a not in mentioned:
             problems.append(f"assertion {a} is not covered by any vplan rule")
+
+    # Every rule number the fail hook reports must belong to a vplan rule.
+    rule_nums = {re.sub(r"\D", "", r.get("id", "")) for r in doc.get("rules", [])}
+    for n in set(re.findall(r"_fail\(\s*(\d+)\s*,", sva)):
+        if n not in rule_nums:
+            problems.append(f"fail-hook rule {n} has no vplan rule")
 
     n_rules = len(doc.get("rules", []))
     n_neg = sum(1 for r in doc.get("rules", []) if r.get("negative"))

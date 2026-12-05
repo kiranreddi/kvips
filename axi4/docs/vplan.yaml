@@ -1,0 +1,248 @@
+# AXI4 verification plan.
+#
+# Every rule names the assertion that checks it, the coverage bins that show
+# the scenario happened, the tests that exercise it, and the negative test
+# that proves the assertion fires.  scripts/check_vplan.py verifies that each
+# name below exists in the sources listed here; CI runs it on every push.
+#
+# The AXI4 negative tests drive a scripted bus (the KVIPS agents are
+# monitor-only) so each one breaks exactly one rule.
+#
+# assertion: a label, a list of labels, or fail:N for a rule checked by
+# procedural code that reports through the fail hook.
+#
+# Format: a small YAML subset (scalars and inline [a, b] lists) so the checker
+# needs nothing beyond the Python standard library.
+
+protocol: axi4
+spec: AMBA AXI and ACE Protocol Specification, AXI4
+assertions_file: axi4/sv/assertions/axi4_if_sva.svh
+coverage_file: axi4/sv/uvm/axi4_monitor.svh
+tests_files: [axi4/examples/uvm_back2back/sim/tests_questa.list, axi4/examples/uvm_dut/sim/tests_questa.list]
+
+rules:
+  - id: A1
+    title: AWVALID stays high with a stable AW payload until AWREADY
+    spec_ref: Handshake process
+    assertion: a_kvips_aw_hold
+    coverage: [dir]
+    tests: [axi4_b2b_backpressure_test, axi4_b2b_delay_stress_test]
+    negative: axi4_neg_a1_aw_change_test
+
+  - id: A2
+    title: WVALID stays high with a stable W payload until WREADY
+    spec_ref: Handshake process
+    assertion: a_kvips_w_hold
+    coverage: [wstrb]
+    tests: [axi4_b2b_backpressure_test, axi4_b2b_strobe_patterns_test]
+    negative: axi4_neg_a2_w_change_test
+
+  - id: A3
+    title: BVALID stays high with a stable B payload until BREADY
+    spec_ref: Handshake process
+    assertion: a_kvips_b_hold
+    coverage: [resp, dir_x_resp]
+    tests: [axi4_b2b_reorder_bready_test, axi4_b2b_backpressure_test]
+    negative: axi4_neg_a3_b_change_test
+
+  - id: A4
+    title: ARVALID stays high with a stable AR payload until ARREADY
+    spec_ref: Handshake process
+    assertion: a_kvips_ar_hold
+    coverage: [dir]
+    tests: [axi4_b2b_backpressure_test, axi4_b2b_delay_stress_test]
+    negative: axi4_neg_a4_ar_change_test
+
+  - id: A5
+    title: RVALID stays high with a stable R payload until RREADY
+    spec_ref: Handshake process
+    assertion: a_kvips_r_hold
+    coverage: [resp, dir_x_resp]
+    tests: [axi4_b2b_pipelined_rready_backpressure_test]
+    negative: axi4_neg_a5_r_change_test
+
+  - id: A6
+    title: AxSIZE is not wider than the data bus
+    spec_ref: Burst size
+    assertion: [a_kvips_aw_size_legal, a_kvips_ar_size_legal]
+    coverage: [size, narrow]
+    tests: [axi4_b2b_fixed_narrow_test, axi4_b2b_lane_sweep_test]
+    negative: axi4_neg_a6_size_wider_than_bus_test
+
+  - id: A7
+    title: AxBURST does not use the reserved encoding
+    spec_ref: Burst type
+    assertion: [a_kvips_aw_burst_legal, a_kvips_ar_burst_legal]
+    coverage: [burst]
+    tests: [axi4_b2b_burst_types_test]
+    negative: axi4_neg_a7_reserved_burst_test
+
+  - id: A8
+    title: FIXED and WRAP bursts are at most 16 beats
+    spec_ref: Burst length
+    assertion: [a_kvips_aw_len_legal, a_kvips_ar_len_legal]
+    coverage: [len, burst_x_size]
+    tests: [axi4_b2b_burst_types_test, axi4_b2b_incr_256beat_test]
+    negative: axi4_neg_a8_fixed_too_long_test
+
+  - id: A9
+    title: A burst transfers at most 4KB
+    spec_ref: Burst length; 4KB boundary
+    assertion: [a_kvips_aw_transaction_size_legal, a_kvips_ar_transaction_size_legal]
+    coverage: [len]
+    tests: [axi4_b2b_incr_256beat_test]
+    negative: axi4_neg_a9_over_4kb_test
+    note: Only reachable with a data bus wider than 128 bits; on the 64-bit example bench the negative test reports not applicable.
+
+  - id: A10
+    title: WRAP bursts are 2, 4, 8 or 16 beats
+    spec_ref: Wrapping burst
+    assertion: [a_kvips_aw_wrap_len_legal, a_kvips_ar_wrap_len_legal]
+    coverage: [burst, len]
+    tests: [axi4_b2b_wrap_burst_test, axi4_dut_wrap_test]
+    negative: axi4_neg_a10_wrap_len_test
+
+  - id: A11
+    title: A WRAP start address is aligned to the transfer size
+    spec_ref: Wrapping burst
+    assertion: [a_kvips_aw_wrap_addr_aligned, a_kvips_ar_wrap_addr_aligned]
+    coverage: [burst]
+    tests: [axi4_b2b_wrap_burst_test, axi4_dut_wrap_test]
+    negative: axi4_neg_a11_wrap_unaligned_test
+
+  - id: A12
+    title: An INCR burst does not cross a 4KB boundary
+    spec_ref: 4KB address boundary
+    assertion: [a_kvips_aw_no_4kb_cross, a_kvips_ar_no_4kb_cross]
+    coverage: [len]
+    tests: [axi4_b2b_corner_case_test, axi4_dut_boundary_test]
+    negative: axi4_neg_a12_cross_4kb_test
+
+  - id: A13
+    title: Exclusive accesses keep to the exclusive-access restrictions
+    spec_ref: Exclusive accesses
+    assertion: [a_kvips_aw_excl_restrictions, a_kvips_ar_excl_restrictions]
+    coverage: [lock]
+    tests: [axi4_b2b_exclusive_basic_test, axi4_b2b_exclusive_illegal_test]
+    negative: axi4_neg_a13_exclusive_too_long_test
+
+  - id: A14
+    title: No X or Z on a channel while its VALID is high (opt-in, +KVIPS_AXI4_ASSERT_KNOWN)
+    spec_ref: Signal descriptions
+    assertion: [a_kvips_known_aw, a_kvips_known_w, a_kvips_known_ar, a_kvips_known_r, a_kvips_known_b]
+    coverage: []
+    tests: [axi4_b2b_test]
+    negative: axi4_neg_a14_x_ctrl_test
+    note: Needs a 4-state simulator; Verilator is 2-state and logs the negative test as not applicable.
+
+  - id: A15
+    title: No W beat without an outstanding AW, and no more beats than AWLEN+1
+    spec_ref: Write data channel
+    assertion: [fail:15]
+    coverage: [len]
+    tests: [axi4_b2b_concurrent_rw_test]
+    negative: axi4_neg_a15_w_without_aw_test
+    note: Checked by the stateful AW/W/B/AR/R tracker in axi4_if_sva.svh, which reports through kvips_axi4_fail.
+
+  - id: A16
+    title: WLAST is high on, and only on, the final W beat
+    spec_ref: Write data channel (WLAST)
+    assertion: [fail:16]
+    coverage: [len]
+    tests: [axi4_b2b_burst_types_test, axi4_b2b_incr_256beat_test]
+    negative: axi4_neg_a16_wlast_missing_test
+
+  - id: A17
+    title: A write response comes only after the write's last data beat
+    spec_ref: Write response dependencies
+    assertion: [fail:17]
+    coverage: [resp]
+    tests: [axi4_b2b_reorder_bready_test, axi4_b2b_same_id_pipeline_test]
+    negative: axi4_neg_a17_b_before_data_test
+
+  - id: A18
+    title: EXOKAY only answers an exclusive access
+    spec_ref: Exclusive accesses (responses)
+    assertion: [fail:18]
+    coverage: [resp, lock]
+    tests: [axi4_b2b_exclusive_basic_test, axi4_b2b_exclusive_fail_test]
+    negative: axi4_neg_a18_exokay_not_exclusive_test
+
+  - id: A19
+    title: No R beat without an outstanding AR for its RID, and no more beats than ARLEN+1
+    spec_ref: Read data channel
+    assertion: [fail:19]
+    coverage: [len]
+    tests: [axi4_b2b_concurrent_rw_test, axi4_b2b_pipelined_outstanding_test]
+    negative: axi4_neg_a19_r_without_ar_test
+
+  - id: A20
+    title: RLAST is high on, and only on, the final R beat
+    spec_ref: Read data channel (RLAST)
+    assertion: [fail:20]
+    coverage: [len]
+    tests: [axi4_b2b_burst_types_test, axi4_b2b_incr_256beat_test]
+    negative: axi4_neg_a20_rlast_missing_test
+
+  - id: A21
+    title: Outstanding writes/reads stay within a configured limit (profile)
+    spec_ref: KVIPS integration profile (not a spec rule)
+    assertion: [a_kvips_outs_w_limit, a_kvips_outs_r_limit]
+    coverage: []
+    tests: [axi4_b2b_pipelined_outstanding_test]
+    negative: axi4_neg_a21_outstanding_test
+    note: Off until +KVIPS_AXI4_ASSERT_MAX_OUTS_W/R sets a limit.
+
+  - id: A22
+    title: Every VALID is low while reset is held and until the first edge after it ends
+    spec_ref: Reset
+    assertion: a_kvips_valid_low_in_reset
+    coverage: []
+    tests: [axi4_b2b_reset_recovery_test, axi4_b2b_nonpipelined_reset_test]
+    negative: axi4_neg_a22_valid_in_reset_test
+
+features:
+  - id: F1
+    title: FIXED, INCR (1 to 256 beats) and WRAP bursts, narrow and full width
+    coverage: [burst, len, size, burst_x_size, narrow]
+    tests: [axi4_b2b_burst_types_test, axi4_b2b_incr_256beat_test, axi4_b2b_fixed_narrow_test, axi4_b2b_coverage_test]
+
+  - id: F2
+    title: Write strobes, unaligned and byte-lane accesses
+    coverage: [wstrb]
+    tests: [axi4_b2b_strobe_patterns_test, axi4_b2b_unaligned_byte_test, axi4_b2b_lane_sweep_test]
+
+  - id: F3
+    title: OKAY, EXOKAY, SLVERR and DECERR responses in both directions
+    coverage: [resp, dir_x_resp]
+    tests: [axi4_b2b_error_write_test, axi4_b2b_error_read_test, axi4_b2b_exclusive_basic_test, axi4_b2b_coverage_test]
+
+  - id: F4
+    title: Exclusive access monitor
+    coverage: [lock]
+    tests: [axi4_b2b_exclusive_basic_test, axi4_b2b_exclusive_fail_test, axi4_b2b_exclusive_cross_id_test]
+
+  - id: F5
+    title: Outstanding transactions, ID reordering and read interleaving
+    coverage: [dir]
+    tests: [axi4_b2b_pipelined_outstanding_test, axi4_b2b_reorder_bready_test, axi4_b2b_same_id_pipeline_test]
+
+  - id: F6
+    title: AxPROT, AxQOS, AxCACHE and AxREGION sideband
+    coverage: [prot, qos, cache, region]
+    tests: [axi4_b2b_sideband_policy_test, axi4_b2b_region_decode_test, axi4_b2b_coverage_test]
+
+  - id: F7
+    title: Reset and timeout recovery
+    coverage: []
+    tests: [axi4_b2b_reset_recovery_test, axi4_b2b_nonpipelined_reset_test, axi4_b2b_timeout_recovery_test]
+
+  - id: F8
+    title: Register access through uvm_reg
+    coverage: []
+    tests: [axi4_ral_hw_reset_test, axi4_ral_bit_bash_test, axi4_ral_mem_walk_test, axi4_ral_mirror_test, axi4_ral_field_test, axi4_ral_auto_predict_test, axi4_ral_error_status_test]
+
+  - id: F9
+    title: Coverage closure at 100% on the back-to-back bench
+    coverage: []
+    tests: [axi4_b2b_coverage_test]
