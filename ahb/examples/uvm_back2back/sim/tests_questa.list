@@ -14,3 +14,11 @@ ahb_legality_test
 ahb_full_retry_test
 ahb_full_split_test
 ahb_reset_recovery_test
+ahb_ral_hw_reset_test
+ahb_ral_bit_bash_test
+ahb_ral_mem_walk_test
+ahb_ral_mirror_test
+ahb_ral_field_test
+ahb_ral_auto_predict_test
+ahb_ral_error_status_test
+ahb_ral_wait_state_test

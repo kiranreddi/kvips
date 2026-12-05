@@ -9,6 +9,7 @@ package tb_pkg;
 
   import apb_types_pkg::*;
   import apb_uvm_pkg::*;
+  import kvips_ral_example_pkg::*;
 
   class apb_objtn_clear_catcher extends uvm_report_catcher;
     function new(string name = "apb_objtn_clear_catcher");
@@ -301,6 +302,157 @@ package tb_pkg;
       seq.enable_apb4 = m_cfg.is_apb4();
       seq.start(seqr);
       phase.drop_objection(this);
+    endtask
+  endclass
+
+  //--------------------------------------------------------------------------
+  // RAL tests: kvips_example_reg_block accessed through apb_reg_adapter.
+  // The slave memory model backs the registers.  Prediction is explicit
+  // (monitor -> apb_reg_predictor) unless use_auto_predict is set.
+  //--------------------------------------------------------------------------
+  class apb_ral_base_test extends apb_b2b_base_test;
+    `uvm_component_utils(apb_ral_base_test)
+
+    kvips_example_reg_block              regmodel;
+    apb_reg_adapter#(ADDR_W, DATA_W)     adapter;
+    apb_reg_predictor#(ADDR_W, DATA_W)   predictor;
+    bit use_auto_predict = 1'b0;
+    uvm_reg_addr_t reg_base = 'h0200;
+
+    function new(string name, uvm_component parent); super.new(name, parent); endfunction
+
+    function void build_phase(uvm_phase phase);
+      super.build_phase(phase);
+      regmodel = kvips_example_reg_block::type_id::create("regmodel");
+      regmodel.build_block(reg_base, DATA_W / 8);
+      adapter = apb_reg_adapter#(ADDR_W, DATA_W)::type_id::create("adapter");
+      if (!use_auto_predict)
+        predictor = apb_reg_predictor#(ADDR_W, DATA_W)::type_id::create("predictor", this);
+      // The scoreboard is redundant here; the register layer checks data.
+      uvm_config_db#(bit)::set(this, "sb", "enable", 1'b0);
+    endfunction
+
+    function void connect_phase(uvm_phase phase);
+      super.connect_phase(phase);
+      regmodel.bus_map.set_sequencer(env.get_master_sequencer(0), adapter);
+      if (use_auto_predict) begin
+        regmodel.bus_map.set_auto_predict(1);
+      end else begin
+        regmodel.bus_map.set_auto_predict(0);
+        predictor.map     = regmodel.bus_map;
+        predictor.adapter = adapter;
+        env.ap.connect(predictor.bus_in);
+      end
+    endfunction
+
+    // Derived tests put their register work here.
+    virtual task ral_body(uvm_phase phase);
+    endtask
+
+    task run_phase(uvm_phase phase);
+      phase.raise_objection(this);
+      @(posedge vif.PCLK iff vif.PRESETn === 1'b1);
+      repeat (2) @(posedge vif.PCLK);
+      ral_body(phase);
+      repeat (5) @(posedge vif.PCLK);
+      phase.drop_objection(this);
+    endtask
+
+    task run_ral_seq(kvips_ral_base_seq seq);
+      seq.blk   = regmodel;
+      seq.model = regmodel;
+      seq.start(null);
+      if (seq.errors != 0)
+        `uvm_error("APB_RAL", $sformatf("%s finished with %0d errors", seq.get_name(), seq.errors))
+    endtask
+  endclass
+
+  class apb_ral_hw_reset_test extends apb_ral_base_test;
+    `uvm_component_utils(apb_ral_hw_reset_test)
+    function new(string name, uvm_component parent); super.new(name, parent); endfunction
+    virtual task ral_body(uvm_phase phase);
+      uvm_reg_hw_reset_seq seq = uvm_reg_hw_reset_seq::type_id::create("hw_reset");
+      seq.model = regmodel;
+      seq.start(null);
+    endtask
+  endclass
+
+  class apb_ral_bit_bash_test extends apb_ral_base_test;
+    `uvm_component_utils(apb_ral_bit_bash_test)
+    function new(string name, uvm_component parent); super.new(name, parent); endfunction
+    virtual task ral_body(uvm_phase phase);
+      uvm_reg_bit_bash_seq seq = uvm_reg_bit_bash_seq::type_id::create("bit_bash");
+      seq.model = regmodel;
+      seq.start(null);
+    endtask
+  endclass
+
+  class apb_ral_mem_walk_test extends apb_ral_base_test;
+    `uvm_component_utils(apb_ral_mem_walk_test)
+    function new(string name, uvm_component parent); super.new(name, parent); endfunction
+    virtual task ral_body(uvm_phase phase);
+      uvm_mem_walk_seq walk = uvm_mem_walk_seq::type_id::create("mem_walk");
+      kvips_ral_mem_seq mseq = kvips_ral_mem_seq::type_id::create("mem_rw");
+      walk.model = regmodel;
+      walk.start(null);
+      run_ral_seq(mseq);
+    endtask
+  endclass
+
+  class apb_ral_mirror_test extends apb_ral_base_test;
+    `uvm_component_utils(apb_ral_mirror_test)
+    function new(string name, uvm_component parent); super.new(name, parent); endfunction
+    virtual task ral_body(uvm_phase phase);
+      kvips_ral_mirror_seq seq = kvips_ral_mirror_seq::type_id::create("mirror");
+      seq.rounds = 6;
+      run_ral_seq(seq);
+    endtask
+  endclass
+
+  class apb_ral_field_test extends apb_ral_base_test;
+    `uvm_component_utils(apb_ral_field_test)
+    function new(string name, uvm_component parent); super.new(name, parent); endfunction
+    virtual task ral_body(uvm_phase phase);
+      kvips_ral_field_seq seq = kvips_ral_field_seq::type_id::create("fields");
+      run_ral_seq(seq);
+    endtask
+  endclass
+
+  // Same mirror traffic, but with the map predicting on its own (no monitor).
+  class apb_ral_auto_predict_test extends apb_ral_base_test;
+    `uvm_component_utils(apb_ral_auto_predict_test)
+    function new(string name, uvm_component parent); super.new(name, parent); use_auto_predict = 1'b1; endfunction
+    virtual task ral_body(uvm_phase phase);
+      kvips_ral_mirror_seq seq = kvips_ral_mirror_seq::type_id::create("mirror");
+      run_ral_seq(seq);
+    endtask
+  endclass
+
+  // PSLVERR on a register address must come back as UVM_NOT_OK, and wait
+  // states must not disturb register data.
+  class apb_ral_error_status_test extends apb_ral_base_test;
+    `uvm_component_utils(apb_ral_error_status_test)
+    function new(string name, uvm_component parent); super.new(name, parent); endfunction
+    virtual function void post_build_cfg();
+      s_cfg.slverr_enable   = 1'b1;
+      s_cfg.slverr_pct      = 100;
+      s_cfg.slverr_start    = 16'h021C; // DMA_ADDR only
+      s_cfg.slverr_end      = 16'h021F;
+      s_cfg.allow_wait_states = 1'b1;
+      s_cfg.min_wait_cycles = 0;
+      s_cfg.max_wait_cycles = 5;
+    endfunction
+    virtual task ral_body(uvm_phase phase);
+      uvm_status_e st;
+      uvm_reg_data_t v;
+      regmodel.dma_addr.write(st, 32'h1234_5678);
+      if (st != UVM_NOT_OK) `uvm_error("APB_RAL", $sformatf("DMA_ADDR write: expected UVM_NOT_OK, got %s", st.name()))
+      regmodel.dma_addr.read(st, v);
+      if (st != UVM_NOT_OK) `uvm_error("APB_RAL", $sformatf("DMA_ADDR read: expected UVM_NOT_OK, got %s", st.name()))
+      regmodel.scratch.write(st, 32'hCAFE_F00D);
+      if (st != UVM_IS_OK) `uvm_error("APB_RAL", "SCRATCH write should succeed")
+      regmodel.scratch.mirror(st, UVM_CHECK);
+      if (st != UVM_IS_OK) `uvm_error("APB_RAL", "SCRATCH mirror should succeed")
     endtask
   endclass
 

@@ -6,4 +6,10 @@ apb_b2b_error_injection_test
 apb_b2b_apb4_strobe_mask_test
 apb_b2b_apb4_pprot_variation_test
 apb_b2b_random_stress_test
-
+apb_ral_hw_reset_test
+apb_ral_bit_bash_test
+apb_ral_mem_walk_test
+apb_ral_mirror_test
+apb_ral_field_test
+apb_ral_auto_predict_test
+apb_ral_error_status_test

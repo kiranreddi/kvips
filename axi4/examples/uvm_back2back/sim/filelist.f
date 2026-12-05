@@ -4,5 +4,6 @@
 axi4/sv/if/axi4_if.sv
 axi4/sv/pkg/axi4_types_pkg.sv
 axi4/sv/pkg/axi4_uvm_pkg.sv
+common/sv/ral/kvips_ral_example_pkg.sv
 axi4/examples/uvm_back2back/tb/tb_pkg.sv
 axi4/examples/uvm_back2back/tb/top.sv

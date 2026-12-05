@@ -34,6 +34,7 @@ package axi4_uvm_pkg;
   `include "axi4_agent.svh"
   `include "axi4_env.svh"
   `include "axi4_sequences.svh"
+  `include "axi4_reg_adapter.svh"
   `include "axi4_base_test.svh"
 
 endpackage

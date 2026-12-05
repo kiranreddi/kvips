@@ -22,6 +22,7 @@ package apb_uvm_pkg;
   `include "apb_agent.svh"
   `include "apb_env.svh"
   `include "apb_sequences.svh"
+  `include "apb_reg_adapter.svh"
 
 endpackage
 
