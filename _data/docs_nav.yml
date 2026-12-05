@@ -1,0 +1,24 @@
+- title: Start here
+  items:
+    - title: Overview
+      url: /docs/
+    - title: Getting started
+      url: /docs/getting-started/
+    - title: VIP catalog
+      url: /vips/
+- title: Protocol guides
+  items:
+    - title: AXI4 VIP
+      url: /vips/axi4/
+    - title: APB VIP
+      url: /docs/apb-vip/
+    - title: AHB VIP
+      url: /docs/ahb-vip/
+- title: Practice
+  items:
+    - title: Best practices
+      url: /docs/best-practices/
+    - title: Code review
+      url: /docs/code-review/
+    - title: FAQ
+      url: /docs/faq/

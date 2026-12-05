@@ -1,4 +1,4 @@
-# KVIPS - Premium Verification IP Suite
+# KVIPS site
 # GitHub Pages Configuration
 
 title: KVIPS
@@ -30,7 +30,7 @@ defaults:
   - scope:
       path: ""
     values:
-      layout: "default"
+      layout: "docs"
 
 # Plugins (GitHub Pages whitelist)
 plugins:
@@ -69,14 +69,12 @@ exclude:
   - apb
   - ahb
   - common
-  - docs
+  - docs/
   - scripts
   - third_party
   - KVIPS_COMPREHENSIVE_REVIEW.md
   - QUICK_REFERENCE.md
   - README.md
+  - REVIEW_HANDOFF.md
+  - CLAUDE.md
 
-# Include assets
-include:
-  - _layouts
-  - assets

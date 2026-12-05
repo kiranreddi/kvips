@@ -1,18 +1,15 @@
 ---
-layout: default
-title: Best Practices
+layout: docs
+title: Best practices
+description: Patterns for configuring KVIPS agents, structuring sequences, debugging failures and keeping regressions stable.
 permalink: /docs/best-practices/
 ---
 
-# Best Practices for KVIPS VIPs
+These are the habits that have worked well with KVIPS benches. None of them is enforced by the VIP. Take the ones that fit your flow.
 
-This guide presents recommended practices for using KVIPS verification IPs effectively.
+## Testbench structure
 
----
-
-## 🏗️ Testbench Architecture
-
-### Recommended Structure
+### A typical layout
 
 ```systemverilog
 class my_env extends uvm_env;
@@ -53,24 +50,15 @@ class my_env extends uvm_env;
 endclass
 ```
 
-### Configuration Best Practices
+### Configuration
 
-**✅ DO:**
-- Create configuration objects early in build_phase
-- Use config_db to pass configurations hierarchically
-- Document all configuration knobs
-- Provide sensible defaults
+Create configuration objects early in `build_phase` and pass them down through `uvm_config_db`. Give every knob a sensible default and a one-line comment, so a new test only sets what it changes.
 
-**❌ DON'T:**
-- Hardcode addresses or timing values
-- Skip validation of configuration parameters
-- Modify configuration after component creation
+Avoid hardcoded addresses and timing values, validate configuration before the components read it, and do not change a config object after the component that owns it has been built. Late changes are a common source of runs that pass on one simulator and fail on another.
 
----
+## Sequences
 
-## 🎮 Sequence Development
-
-### Layered Sequences
+### Layer them
 
 ```systemverilog
 // Layer 1: Protocol-level (provided by VIP)
@@ -111,7 +99,7 @@ class configure_dut_seq extends uvm_sequence;
 endclass
 ```
 
-### Sequence Reusability
+### Make them reusable
 
 ```systemverilog
 // Good: Parameterized, reusable sequence
@@ -143,11 +131,9 @@ class generic_burst_seq #(
 endclass
 ```
 
----
+## Debugging
 
-## 🔍 Debugging Strategies
-
-### Enabling Debug Features
+### Debug switches
 
 ```systemverilog
 // In your test or env
@@ -167,15 +153,15 @@ function void build_phase(uvm_phase phase);
 endfunction
 ```
 
-### Systematic Debug Approach
+### A repeatable debug loop
 
-1. **Reproduce the issue**
+1. Reproduce it with a fixed seed:
    ```bash
    # Run with fixed seed
    vsim +UVM_TESTNAME=my_test +ntb_random_seed=12345
    ```
 
-2. **Enable targeted verbosity**
+2. Raise verbosity only where you need it:
    ```bash
    # Specific component
    +uvm_set_verbosity=*driver*,UVM_DEBUG,time,100ns
@@ -184,7 +170,7 @@ endfunction
    +VIP_TRACE +UVM_VERBOSITY=UVM_HIGH
    ```
 
-3. **Use waveforms selectively**
+3. Dump waves for the interface in question, not the whole design:
    ```systemverilog
    initial begin
      if ($test$plusargs("DUMP_WAVES")) begin
@@ -194,7 +180,7 @@ endfunction
    end
    ```
 
-4. **Add temporal assertions**
+4. Pin down the suspicion with a temporary assertion:
    ```systemverilog
    // Temporary debug assertion
    property p_debug_addr_range;
@@ -204,13 +190,11 @@ endfunction
      `uvm_error("DEBUG", $sformatf("Unexpected address: 0x%0h", awaddr))
    ```
 
----
+## Assertions
 
-## ✅ Assertions & Checkers
+### Add DUT-specific assertions
 
-### Complementary DUT Assertions
-
-Add DUT-specific assertions that complement VIP assertions:
+The VIP assertions check the protocol. They know nothing about your address map or ordering rules, so add those yourself:
 
 ```systemverilog
 // VIP checks protocol
@@ -243,11 +227,9 @@ module my_dut (
 endmodule
 ```
 
----
+## Coverage
 
-## 📊 Coverage Strategy
-
-### Protocol Coverage
+### Protocol coverage
 
 ```systemverilog
 class axi4_coverage_collector extends uvm_subscriber #(axi4_item);
@@ -300,7 +282,7 @@ class axi4_coverage_collector extends uvm_subscriber #(axi4_item);
 endclass
 ```
 
-### DUT-Specific Coverage
+### DUT coverage
 
 ```systemverilog
 covergroup cg_dut_scenarios @(posedge clk);
@@ -332,11 +314,9 @@ covergroup cg_dut_scenarios @(posedge clk);
 endgroup
 ```
 
----
+## Simulation performance
 
-## ⚡ Performance Optimization
-
-### Simulation Speed
+### Speed
 
 ```systemverilog
 // Optimize for simulation speed
@@ -380,7 +360,7 @@ cfg.inter_txn_gap_min = 0;
 cfg.inter_txn_gap_max = 0;
 ```
 
-### Memory Management
+### Memory
 
 ```systemverilog
 // For large memory spaces
@@ -405,11 +385,9 @@ class sparse_memory;
 endclass
 ```
 
----
+## Regressions
 
-## 🔒 Regression Testing
-
-### Test Organization
+### Organising tests
 
 ```bash
 # tests_questa.list
@@ -428,7 +406,7 @@ axi4_b2b_incr_256beat_test             +ntb_random_seed=9
 axi4_b2b_pipelined_rready_backpressure_test +ntb_random_seed=10
 ```
 
-### Regression Script
+### A regression script
 
 ```bash
 #!/bin/bash
@@ -477,11 +455,9 @@ echo "Total: $((PASS + FAIL))"
 [[ $FAIL -eq 0 ]] && exit 0 || exit 1
 ```
 
----
+## Documenting your bench
 
-## 📝 Documentation
-
-### Self-Documenting Code
+### Comment the intent
 
 ```systemverilog
 /// Configure AXI4 master for high-throughput operation
@@ -507,43 +483,14 @@ function automatic void configure_high_throughput(
 endfunction
 ```
 
----
+## Checklist
 
-## Summary Checklist
+Before calling a bench done:
 
-✅ **Architecture**
-- [ ] VIP environments properly instantiated
-- [ ] Configuration objects created early
-- [ ] Analysis ports connected correctly
-- [ ] Hierarchical configuration used
-
-✅ **Sequences**
-- [ ] Layered sequence approach
-- [ ] Reusable sequences
-- [ ] Constrained random where appropriate
-- [ ] Deterministic scenarios covered
-
-✅ **Debug**
-- [ ] Trace knobs documented
-- [ ] Systematic debug approach
-- [ ] Selective waveform dumping
-- [ ] Temporal assertions for debug
-
-✅ **Coverage**
-- [ ] Protocol coverage defined
-- [ ] DUT-specific coverage added
-- [ ] Cross-coverage for interactions
-- [ ] Corner cases covered
-
-✅ **Performance**
-- [ ] Simulation speed optimized
-- [ ] Memory usage considered
-- [ ] Pipelined mode for throughput
-- [ ] Regression runs clean
-
----
-
-<div style="text-align: center; margin-top: 3rem;">
-<p><strong>Have questions or suggestions?</strong></p>
-<p><a href="https://github.com/kiranreddi/kvips/discussions">Join the Discussion</a></p>
-</div>
+- [ ] Configuration objects are created early and passed down through `uvm_config_db`
+- [ ] Analysis ports from every monitor reach a scoreboard or coverage collector
+- [ ] Sequences are layered, and the directed corner cases exist alongside the random ones
+- [ ] Trace and debug switches are documented for the next person
+- [ ] Protocol coverage is on, and DUT-specific coverage and crosses are added
+- [ ] Waves are dumped selectively, so long regressions stay fast
+- [ ] The full regression runs clean on every simulator you sign off on

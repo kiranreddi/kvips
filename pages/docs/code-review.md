@@ -1,5 +1,5 @@
 ---
-layout: default
+layout: docs
 title: KVIPS Code Review & Quality Assessment
 permalink: /docs/code-review/
 ---

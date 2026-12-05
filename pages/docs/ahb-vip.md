@@ -1,83 +1,49 @@
 ---
-layout: default
-title: AHB Verification IP
+layout: docs
+title: AHB VIP
+description: AHB-Lite bursts, wait states and error responses, with optional AHB Full signals, in one compiled image.
 permalink: /docs/ahb-vip/
 ---
 
-# AHB (AHB-Lite/AHB Full) Protocol Verification IP
+## Overview
 
-<div class="hero" style="padding: 2rem; margin: -2rem -2rem 2rem -2rem;">
-<div style="max-width: 800px; margin: 0 auto;">
-<h1 style="color: white; margin-bottom: 1rem;">AHB VIP</h1>
-<p style="font-size: 1.25rem; color: rgba(255,255,255,0.95);">
-Professional-grade AMBA AHB verification component supporting both AHB-Lite and AHB Full with master/slave agents, protocol checkers, and built-in scoreboard
-</p>
-<div style="display: flex; gap: 0.5rem; flex-wrap: wrap; margin-top: 1.5rem;">
-<span class="badge badge-success">DUT validated v0.1</span>
-<span class="badge badge-info">UVM 1.1d/1.2</span>
-<span class="badge badge-primary">IEEE 1800</span>
-<span class="badge badge-success">Single Image AHB-Lite/AHB Full</span>
-</div>
-</div>
-</div>
+The AHB VIP verifies AMBA AHB-Lite interfaces and covers part of AHB Full. One compiled image handles both; `+AHB_MODE` selects the mode at runtime. It assumes a single master, so multi-master arbitration is out of scope for now.
 
----
+### Master agent
 
-## 📋 Overview
+- Single and burst transfers (INCR4/8/16, WRAP4/8/16)
+- Configurable address/control pipelining
+- Variable HSIZE (byte/half/word/dword)
+- Configurable inter-transaction delays
+- Runtime mode switch: AHB-Lite vs AHB Full
 
-The KVIPS AHB VIP provides a comprehensive verification environment for AMBA AHB-Lite and AHB Full protocols in a **single compiled image** with runtime mode selection. It includes:
+### Slave agent
 
-<div class="grid grid-2" style="margin: 2rem 0;">
-<div class="card">
-<h3>🎯 Master Agent</h3>
-<ul>
-<li>Single and burst transfers (INCR4/8/16, WRAP4/8/16)</li>
-<li>Configurable address/control pipelining</li>
-<li>Variable HSIZE (byte/half/word/dword)</li>
-<li>Configurable inter-transaction delays</li>
-<li>Runtime mode switch: AHB-Lite vs AHB Full</li>
-</ul>
-</div>
+- Byte-addressable memory model
+- Configurable wait states (HREADY control)
+- Error injection (OKAY/ERROR responses)
+- Address range-based error injection
+- BUSY insertion between burst beats
 
-<div class="card">
-<h3>🔄 Slave Agent</h3>
-<ul>
-<li>Flexible memory model with byte-addressable storage</li>
-<li>Configurable wait states (HREADY control)</li>
-<li>Error injection (OKAY/ERROR responses)</li>
-<li>Address range-based error injection</li>
-<li>Stall modeling for realistic timing</li>
-</ul>
-</div>
+### Protocol checkers
 
-<div class="card">
-<h3>✅ Protocol Checkers</h3>
-<ul>
-<li>Hold-stability assertions while stalled</li>
-<li>Known/X checks on control signals</li>
-<li>AHB-Lite response legality (no RETRY/SPLIT)</li>
-<li>Burst legality and boundary checks</li>
-<li>Runtime assertion enable/disable switches</li>
-</ul>
-</div>
+- Hold-stability assertions while stalled
+- Known/X checks on control signals
+- AHB-Lite response legality (no RETRY/SPLIT)
+- Burst legality and boundary checks
+- Runtime assertion enable/disable switches
 
-<div class="card">
-<h3>📊 Verification Features</h3>
-<ul>
-<li>Monitor-based expected memory scoreboard</li>
-<li>Transaction reconstruction and logging</li>
-<li>Functional coverage (size, burst, stalls, responses)</li>
-<li>Performance statistics and counters</li>
-<li>End-of-test summary reporting</li>
-</ul>
-</div>
-</div>
+### Checking and debug
 
----
+- Monitor-based expected memory scoreboard
+- Transaction reconstruction and logging
+- Functional coverage (size, burst, stalls, responses)
+- Performance statistics and counters
+- End-of-test summary reporting
 
-## 🔌 Protocol Mode Selection
+## Choosing AHB-Lite or AHB Full
 
-The AHB VIP supports both AHB-Lite and AHB Full in a **single compiled image**. Select the mode at runtime:
+Select the mode at runtime:
 
 ```bash
 # AHB-Lite mode (default) - single master, OKAY/ERROR responses only
@@ -87,18 +53,11 @@ The AHB VIP supports both AHB-Lite and AHB Full in a **single compiled image**. 
 +AHB_MODE=AHB_FULL
 ```
 
-<div class="alert alert-info">
-<strong>📝 Note:</strong> AHB-Lite mode restricts responses to OKAY/ERROR and assumes single-master operation. AHB Full mode supports the directed RETRY/SPLIT encodings in the VIP; multi-master arbitration and interconnect routing remain future integration work.
-</div>
+AHB-Lite mode allows only OKAY and ERROR responses. AHB Full mode adds the two-cycle RETRY and SPLIT responses, driven as directed cases. Arbitration between masters and interconnect-level SPLIT routing are not implemented.
 
-## 🧪 RTL-DUT verification
+## RTL-DUT verification
 
-The `examples/uvm_dut/` environment drives a synthesizable, reset-initialized
-AHB RAM responder with the KVIPS master. Its six-test gate covers single
-transfers, INCR and WRAP bursts, fixed wait states, back-to-back stress, and
-AHB Full mode. Each simulator regression requires real read/write handshakes,
-zero responder errors, zero scoreboard mismatches, and wait-state evidence for
-the wait-state test.
+The `ahb/examples/uvm_dut/` bench drives a synthesizable AHB RAM, initialised at reset, with the VIP master. Six tests cover single transfers, INCR and WRAP bursts, fixed wait states, back-to-back stress and AHB Full mode. A run passes only with real read and write handshakes, no responder errors, no scoreboard mismatches, and, for the wait-state test, proof that wait states actually happened.
 
 ```bash
 make -C ahb/examples regress-rtl-questa USE_LSF=1
@@ -107,17 +66,13 @@ make -C ahb/examples regress-rtl-xcelium USE_LSF=1
 make -C ahb/examples rtl-questa RTL_TEST=ahb_dut_full_mode_test PLUSARGS='+AHB_MODE=AHB_FULL'
 ```
 
-Verilator runs the same DUT list in CI for portable coverage; commercial
-simulator logs are the evidence-bearing validation. See the
-[`AHB DUT verification guide`](https://github.com/kiranreddi/kvips/blob/main/ahb/docs/dut_verification.md).
+Verilator runs the same list in CI. Treat the commercial simulator logs as the real sign-off, since Verilator skips the assertions. Details are in the [AHB DUT notes](https://github.com/kiranreddi/kvips/blob/main/ahb/docs/dut_verification.md).
 
----
+## Quick start
 
-## 🚀 Quick Start
+### Run the examples
 
-### Run Example Tests
-
-Navigate to the AHB examples directory and run tests:
+From the repository root:
 
 ```bash
 cd ahb/examples/
@@ -150,34 +105,45 @@ make regress-rtl-questa USE_LSF=1
 make questa USE_LSF=1 TEST=ahb_smoke_test
 ```
 
-> 📝 Note: SVA assertions are skipped under Verilator.
+Verilator skips the SVA assertions.
 
-### Available Test Cases
+### Back-to-back tests
 
-| Test Name | Description |
-|-----------|-------------|
-| `ahb_smoke_test` | Basic SINGLE transfers (read/write) |
-| `ahb_wait_state_test` | Tests slave wait state insertion |
-| `ahb_back_to_back_test` | Burst transfers with minimal gaps |
-| `ahb_random_stress_test` | Random bursts, sizes, and stalls |
-| `ahb_error_test` | Error response injection testing |
+`make -C ahb/examples list-tests` prints the full list. The main ones:
+
+| Test | What it checks |
+|---|---|
+| `ahb_smoke_test` | SINGLE reads and writes |
+| `ahb_single_read_write_test` | Single transfers across sizes |
+| `ahb_incr_burst_test` | INCR4/8/16 bursts |
+| `ahb_wrap_burst_test` | WRAP4/8/16 bursts and wrap addressing |
+| `ahb_wait_state_test` | Slave wait states and hold stability |
+| `ahb_back_to_back_test` | Bursts with minimal gaps |
+| `ahb_busy_test` | BUSY cycles between burst beats |
+| `ahb_boundary_test` | 1KB boundary handling |
+| `ahb_error_response_test` | Two-cycle ERROR responses |
+| `ahb_legality_test` | Master-side legality guard |
+| `ahb_big_endian_test` | Big-endian byte-lane mapping |
+| `ahb_security_policy_test` | Security policy callback on HNONSEC/HPROT |
+| `ahb_full_retry_test` | Directed RETRY in AHB Full mode |
+| `ahb_full_split_test` | Directed SPLIT in AHB Full mode |
+| `ahb_reset_recovery_test` | Traffic resumes cleanly after reset |
+| `ahb_random_stress_test` | Random bursts, sizes and stalls |
 
 ### RTL-DUT tests
 
-| Test Name | Description |
-|-----------|-------------|
-| `ahb_dut_smoke_test` | RAM DUT single-transfer read/writeback |
-| `ahb_dut_incr_burst_test` | RAM DUT INCR4/8/16 bursts |
-| `ahb_dut_wrap_burst_test` | RAM DUT WRAP4/8/16 bursts |
-| `ahb_dut_wait_state_test` | RAM DUT fixed wait-state handshakes |
-| `ahb_dut_stress_test` | RAM DUT mixed back-to-back traffic |
-| `ahb_dut_full_mode_test` | RAM DUT run with `+AHB_MODE=AHB_FULL` |
+| Test | What it checks |
+|---|---|
+| `ahb_dut_smoke_test` | Single transfers, write then read back |
+| `ahb_dut_incr_burst_test` | INCR4/8/16 bursts |
+| `ahb_dut_wrap_burst_test` | WRAP4/8/16 bursts |
+| `ahb_dut_wait_state_test` | Fixed wait states |
+| `ahb_dut_stress_test` | Mixed back-to-back traffic |
+| `ahb_dut_full_mode_test` | The same traffic with `+AHB_MODE=AHB_FULL` |
 
----
+## Architecture
 
-## 📐 Architecture
-
-### Component Hierarchy
+### Component hierarchy
 
 ```
 ahb_env
@@ -193,7 +159,7 @@ ahb_env
 └── ahb_txn_logger (optional)
 ```
 
-### Directory Structure
+### Directory structure
 
 ```
 kvips/ahb/
@@ -231,11 +197,9 @@ kvips/ahb/
 └── README.md                       # Quick reference
 ```
 
----
+## Configuration
 
-## ⚙️ Configuration
-
-### Key Configuration Knobs
+### Main configuration fields
 
 ```systemverilog
 class ahb_cfg extends uvm_object;
@@ -273,7 +237,7 @@ class ahb_cfg extends uvm_object;
 endclass
 ```
 
-### Runtime Configuration via Plusargs
+### Plusargs
 
 ```bash
 # Protocol mode selection
@@ -288,101 +252,65 @@ endclass
 +KVIPS_AHB_SB_WARN_UNINIT  # Warn on reads from uninitialized memory
 ```
 
----
+## Feature status
 
-## 📊 Supported Features
+This mirrors [`ahb/docs/supported_features.md`](https://github.com/kiranreddi/kvips/blob/main/ahb/docs/supported_features.md), which is the authoritative list.
 
-### ✅ Currently Supported (v0.1)
+### Supported in v0.1
 
-#### Protocol Support
-- ✅ Single-bus, single-master operation (AHB-Lite style)
-- ✅ Runtime mode selection: AHB-Lite vs AHB Full
-- ✅ Basic responses: OKAY and ERROR
-- ✅ Address/control pipelining with HREADY stall handling
+- Single-bus, single-master operation, AHB-Lite style
+- `+AHB_MODE=AHB_LITE|AHB_FULL` selects the mode in one build
+- OKAY and ERROR responses in Lite mode; directed RETRY and SPLIT in Full mode
+- AHB5 `HNONSEC` carried through the interface, driver, monitor and transaction item
+- An optional `ahb_security_policy` callback that can reject accesses by address, HNONSEC, HPROT and direction
+- SINGLE, INCR4/8/16 and WRAP4/8/16 transfers, HSIZE from byte to double-word
+- Slave wait states (configurable min and max) and error injection by address range or probability
+- BUSY insertion between burst beats
+- Master-side legality checks: alignment, bus width, fixed burst length, wrap alignment, 1KB boundaries
+- Little- or big-endian byte-lane mapping in the reference memory and scoreboard
+- HMASTER metadata on transactions (scheduling is still single-master)
+- SVA for hold stability under stall, X checks on control, Lite response legality, and Full-mode RETRY/SPLIT behaviour
+- Monitor coverage for direction, size, burst, stalls and responses, with crosses
 
-#### Transfer Types
-- ✅ SINGLE transfers
-- ✅ INCR4/8/16 burst transfers
-- ✅ WRAP4/8/16 burst transfers with wrap addressing
-- ✅ Variable HSIZE (byte/half-word/word/double-word)
+### Not implemented yet
 
-#### VIP Components
-- ✅ Master agent: drives transfers with correct address/control vs data phasing
-- ✅ Slave agent: responds with HREADYOUT/HRESP/HRDATA, captures writes
-- ✅ Passive monitor: reconstructs completed transfers
-- ✅ Scoreboard: monitor-based expected memory model
-- ✅ Transaction logger: per-transfer logging + end-of-test summary
+- Multi-master arbitration, HMASTER behaviour and scheduling
+- Interconnect-level `HSPLITx` routing and SPLIT ownership
+- Wrap and burst-length legality assertions beyond the driver-side guard
+- Multiple slave regions behind an address decoder
+- Negative benches that break protocol rules on purpose to prove the checkers fire
+- UVM transaction recording wired through every component (the config hooks exist)
 
-#### Timing & Stalls
-- ✅ Configurable wait-state insertion (slave)
-- ✅ Hold-stability during stalls
-- ✅ Inter-transaction gap control (master)
+## Bringing up a new design
 
-#### Debug & Verification
-- ✅ Interface-bound SVA assertions
-  - Hold-stability while stalled
-  - Known/X checks on control signals
-  - AHB-Lite response legality
-- ✅ Functional coverage
-  - Read/write operations
-  - Transfer sizes
-  - Burst types and lengths
-  - Wait state bins
-  - Response types
-  - Cross-coverage matrices
+Run these in order, so the first failure points at the feature that broke.
 
-### 📋 Planned Features (Future Releases)
-
-#### AHB Full Enhancements
-- 📋 Multi-master arbitration support
-- 📋 HMASTER behavior tracking
-- 📋 SPLIT/RETRY response handling
-- 📋 HSPLITx signal support
-
-#### Protocol Enhancements
-- 📋 BUSY insertion and legality checking
-- 📋 Stricter wrap boundary alignment enforcement
-- 📋 Endianness configuration (currently little-endian)
-- 📋 Multiple slave regions with interconnect-like decode
-
-#### Advanced Features
-- 📋 Full UVM transaction recording (UVM TR) integration
-- 📋 Performance monitoring and bottleneck analysis
-- 📋 Advanced constrained random coverage
-- 📋 Formal verification property exports
-
----
-
-## 🔍 Debug Workflow
-
-### Recommended Bring-Up Sequence
-
-1. **Start with basic transfers:**
+1. Basic transfers:
    ```bash
    make questa TEST=ahb_smoke_test
    ```
-   Verifies basic SINGLE read/write operations
+   SINGLE reads and writes.
 
-2. **Enable wait states:**
+2. Wait states:
    ```bash
    make questa TEST=ahb_wait_state_test
    ```
-   Tests slave stall insertion and hold-stability
+   Slave stalls and hold stability.
 
-3. **Enable burst stress:**
+3. Burst stress:
    ```bash
    make questa TEST=ahb_back_to_back_test
    make questa TEST=ahb_random_stress_test
    ```
-   Tests various burst types and random traffic
+   Burst types and random traffic.
 
-4. **Enable error injection:**
+4. Error responses:
    ```bash
-   make questa TEST=ahb_error_test
+   make questa TEST=ahb_error_response_test
    ```
-   Tests error response handling
+   ERROR responses.
 
-### Debug Options
+### Debug switches
 
 ```bash
 # Verbose UVM messaging
@@ -398,25 +326,20 @@ endclass
 +KVIPS_WAVES
 ```
 
----
+## Reference documents
 
-## 📚 Detailed Documentation
+These live in [`ahb/docs/`](https://github.com/kiranreddi/kvips/tree/main/ahb/docs/) in the repository:
 
-For comprehensive information, refer to the following source documents in
-[`ahb/docs/`](https://github.com/kiranreddi/kvips/tree/main/ahb/docs/):
+- [User guide](https://github.com/kiranreddi/kvips/blob/main/ahb/docs/user_guide.md): Detailed configuration and usage
+- [Integration guide](https://github.com/kiranreddi/kvips/blob/main/ahb/docs/integration_guide.md): Step-by-step integration
+- [Supported features](https://github.com/kiranreddi/kvips/blob/main/ahb/docs/supported_features.md): Complete feature list
+- [Assertions](https://github.com/kiranreddi/kvips/blob/main/ahb/docs/assertions.md): SVA checker documentation
+- [Testplan](https://github.com/kiranreddi/kvips/blob/main/ahb/docs/testplan.md): Test coverage mapping
+- [Directory structure](https://github.com/kiranreddi/kvips/blob/main/ahb/docs/directory_structure.md): File organization
 
-- **[User Guide](https://github.com/kiranreddi/kvips/blob/main/ahb/docs/user_guide.md)** - Detailed configuration and usage
-- **[Integration Guide](https://github.com/kiranreddi/kvips/blob/main/ahb/docs/integration_guide.md)** - Step-by-step integration
-- **[Supported Features](https://github.com/kiranreddi/kvips/blob/main/ahb/docs/supported_features.md)** - Complete feature list
-- **[Assertions](https://github.com/kiranreddi/kvips/blob/main/ahb/docs/assertions.md)** - SVA checker documentation
-- **[Testplan](https://github.com/kiranreddi/kvips/blob/main/ahb/docs/testplan.md)** - Test coverage mapping
-- **[Directory Structure](https://github.com/kiranreddi/kvips/blob/main/ahb/docs/directory_structure.md)** - File organization
+## Integration
 
----
-
-## 💡 Integration Example
-
-### Minimal Testbench Integration
+### Minimal testbench
 
 ```systemverilog
 // 1. Instantiate AHB interface
@@ -466,11 +389,9 @@ class my_test extends uvm_test;
 endclass
 ```
 
----
+## Where the tests live
 
-## 🎓 Example Tests
-
-Located in `kvips/ahb/examples/uvm_back2back/`:
+Back-to-back tests are in `ahb/examples/uvm_back2back/`, DUT tests in `ahb/examples/uvm_dut/`:
 
 ```
 examples/
@@ -490,47 +411,6 @@ examples/
     └── run_xcelium.sh
 ```
 
----
+## Simulator versions
 
-## 🔧 Validated Tool Versions
-
-<div style="display: flex; gap: 0.5rem; flex-wrap: wrap; margin: 1rem 0;">
-<span class="badge badge-info">Siemens Questa 2025.3_2</span>
-<span class="badge badge-info">Synopsys VCS 2025.06_1</span>
-<span class="badge badge-info">Cadence Xcelium 25.03.007</span>
-</div>
-
----
-
-## 📞 Support & Resources
-
-<div class="grid grid-2" style="margin: 2rem 0;">
-<div class="card">
-<h4>📖 Documentation</h4>
-<ul>
-<li><a href="{{ '/docs/getting-started' | relative_url }}">Getting Started</a></li>
-<li><a href="{{ '/docs/best-practices' | relative_url }}">Best Practices</a></li>
-<li><a href="{{ '/docs/faq' | relative_url }}">FAQ</a></li>
-</ul>
-</div>
-
-<div class="card">
-<h4>💬 Community</h4>
-<ul>
-<li><a href="https://github.com/kiranreddi/kvips/discussions">Discussions</a></li>
-<li><a href="https://github.com/kiranreddi/kvips/issues">Report Issues</a></li>
-<li><a href="{{ '/docs/vips' | relative_url }}">VIP Catalog</a></li>
-</ul>
-</div>
-</div>
-
----
-
-<div style="text-align: center; margin: 3rem 0; padding: 2rem; background: var(--bg-secondary); border-radius: var(--radius-xl);">
-<h3>Ready to Verify AHB Designs?</h3>
-<p style="font-size: 1.125rem; color: var(--text-secondary); margin: 1rem 0;">
-Get started with KVIPS AHB VIP and accelerate your verification!
-</p>
-<a href="{{ '/docs/getting-started' | relative_url }}" class="btn btn-primary">Get Started</a>
-<a href="https://github.com/kiranreddi/kvips" class="btn btn-secondary">View on GitHub</a>
-</div>
+The maintainer last ran the AHB VIP on Questa 2025.3_2, VCS 2025.06_1 and Xcelium 25.03.007. Verilator runs in CI on every change. See [validation status]({{ '/vips/#validation-status' | relative_url }}).

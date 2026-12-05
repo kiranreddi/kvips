@@ -44,6 +44,61 @@
         window.addEventListener("scroll", updateHeader, { passive: true });
     }
 
+
+    const docBody = document.querySelector("[data-doc-body]");
+
+    if (docBody) {
+        docBody.querySelectorAll("table").forEach(function (table) {
+            if (table.parentElement.classList.contains("table-scroll")) return;
+            const wrap = document.createElement("div");
+            wrap.className = "table-scroll";
+            table.parentNode.insertBefore(wrap, table);
+            wrap.appendChild(table);
+        });
+    }
+
+    const navDisclosure = document.querySelector("[data-doc-nav]");
+    if (navDisclosure) {
+        const narrow = window.matchMedia("(max-width: 900px)");
+        const syncNav = function () { navDisclosure.open = !narrow.matches; };
+        syncNav();
+        narrow.addEventListener("change", syncNav);
+    }
+
+    const toc = document.querySelector("[data-doc-toc]");
+    if (toc && docBody) {
+        const headings = Array.prototype.filter.call(docBody.querySelectorAll("h2[id]"), function (h) {
+            return !h.closest(".doc-pager");
+        });
+        if (headings.length >= 3) {
+            const list = toc.querySelector("ol");
+            const links = new Map();
+            headings.forEach(function (heading) {
+                const item = document.createElement("li");
+                const link = document.createElement("a");
+                link.href = "#" + heading.id;
+                link.textContent = heading.textContent;
+                item.appendChild(link);
+                list.appendChild(item);
+                links.set(heading, link);
+            });
+            toc.hidden = false;
+
+            if ("IntersectionObserver" in window) {
+                let current = null;
+                const observer = new IntersectionObserver(function (entries) {
+                    entries.forEach(function (entry) {
+                        if (entry.isIntersecting) current = entry.target;
+                    });
+                    links.forEach(function (link, heading) {
+                        link.classList.toggle("is-active", heading === current);
+                    });
+                }, { rootMargin: "-90px 0px -70% 0px" });
+                headings.forEach(function (heading) { observer.observe(heading); });
+            }
+        }
+    }
+
     document.querySelectorAll("pre code").forEach(function (code) {
         const pre = code.parentElement;
         if (!pre || pre.querySelector(".code-copy-btn")) return;

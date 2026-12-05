@@ -1,0 +1,67 @@
+---
+layout: site
+---
+{%- assign nav_items = "" | split: "" -%}
+{%- for group in site.data.docs_nav -%}
+  {%- for item in group.items -%}
+    {%- assign nav_items = nav_items | push: item -%}
+  {%- endfor -%}
+{%- endfor -%}
+{%- assign prev_item = nil -%}
+{%- assign next_item = nil -%}
+{%- for item in nav_items -%}
+  {%- if item.url == page.url -%}
+    {%- assign prev_index = forloop.index0 | minus: 1 -%}
+    {%- assign next_index = forloop.index0 | plus: 1 -%}
+    {%- if prev_index >= 0 -%}{%- assign prev_item = nav_items[prev_index] -%}{%- endif -%}
+    {%- assign next_item = nav_items[next_index] -%}
+  {%- endif -%}
+{%- endfor -%}
+<header class="doc-hero">
+    <div class="shell doc-hero-inner">
+        <nav class="breadcrumb" aria-label="Breadcrumb">
+            <a href="{{ '/docs/' | relative_url }}">Docs</a>
+            {%- if page.url != '/docs/' %}<span aria-hidden="true">/</span><span>{{ page.nav_title | default: page.title }}</span>{% endif %}
+        </nav>
+        <h1>{{ page.title }}</h1>
+        {%- if page.description %}
+        <p class="doc-lede">{{ page.description }}</p>
+        {%- endif %}
+    </div>
+</header>
+
+<div class="shell doc-layout">
+    <nav class="doc-nav" aria-label="Documentation">
+        <details class="doc-nav-disclosure" data-doc-nav open>
+            <summary>Documentation menu</summary>
+            {%- for group in site.data.docs_nav %}
+            <h2>{{ group.title }}</h2>
+            <ul>
+                {%- for item in group.items %}
+                <li><a href="{{ item.url | relative_url }}"{% if item.url == page.url %} aria-current="page"{% endif %}>{{ item.title }}</a></li>
+                {%- endfor %}
+            </ul>
+            {%- endfor %}
+        </details>
+    </nav>
+
+    <article class="doc-body" data-doc-body>
+        {{ content }}
+
+        {%- if prev_item or next_item %}
+        <nav class="doc-pager" aria-label="Previous and next pages">
+            {%- if prev_item %}
+            <a class="doc-pager-link" href="{{ prev_item.url | relative_url }}" rel="prev"><span>Previous</span>{{ prev_item.title }}</a>
+            {%- endif %}
+            {%- if next_item %}
+            <a class="doc-pager-link doc-pager-link--next" href="{{ next_item.url | relative_url }}" rel="next"><span>Next</span>{{ next_item.title }}</a>
+            {%- endif %}
+        </nav>
+        {%- endif %}
+    </article>
+
+    <aside class="doc-toc" data-doc-toc hidden>
+        <h2>On this page</h2>
+        <ol></ol>
+    </aside>
+</div>

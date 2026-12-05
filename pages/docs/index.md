@@ -1,35 +1,26 @@
 ---
-layout: default
+layout: docs
 title: Documentation
+nav_title: Overview
+description: How to install KVIPS, run the examples, and wire an AXI4, APB or AHB agent into your own testbench.
 permalink: /docs/
 ---
 
-<section class="section-padding">
-  <div class="container">
-    <h1 class="section-title">KVIPS Documentation</h1>
-    <p class="section-subtitle" style="text-align: center; max-width: 720px; margin: 0 auto;">
-      Start with the quick start, then explore each VIP guide and best practices.
-    </p>
+If you are new to KVIPS, start with the getting started guide. It runs a back-to-back example on Verilator in a few minutes. Then read the guide for the protocol you need.
 
-    <div class="feature-grid" style="margin-top: 2rem;">
-      <div class="feature-item">
-        <div class="feature-icon">🚀</div>
-        <h3 class="feature-title">Getting Started</h3>
-        <p class="feature-description">Install, run a sample, and verify your toolchain.</p>
-        <a class="btn btn-primary btn-sm" href="{{ '/docs/getting-started/' | relative_url }}">Open Guide</a>
-      </div>
-      <div class="feature-item">
-        <div class="feature-icon">📚</div>
-        <h3 class="feature-title">VIP Catalog</h3>
-        <p class="feature-description">Compare AXI4, APB, and AHB VIPs with feature highlights.</p>
-        <a class="btn btn-secondary btn-sm" href="{{ '/vips/' | relative_url }}">Browse VIPs</a>
-      </div>
-      <div class="feature-item">
-        <div class="feature-icon">🧭</div>
-        <h3 class="feature-title">Best Practices</h3>
-        <p class="feature-description">Integration tips, recommended configs, and regression guidance.</p>
-        <a class="btn btn-outline btn-sm" href="{{ '/docs/best-practices/' | relative_url }}">View Best Practices</a>
-      </div>
-    </div>
-  </div>
-</section>
+<ul class="doc-links">
+  <li><a href="{{ '/docs/getting-started/' | relative_url }}"><strong>Getting started</strong><span>Prerequisites, your first regression, and how to add a VIP to your compile.</span></a></li>
+  <li><a href="{{ '/vips/' | relative_url }}"><strong>VIP catalog</strong><span>What each VIP supports and how it is validated today.</span></a></li>
+  <li><a href="{{ '/vips/axi4/' | relative_url }}"><strong>AXI4 VIP</strong><span>Bursts, outstanding transactions, exclusive access and the AXI4 knobs.</span></a></li>
+  <li><a href="{{ '/docs/apb-vip/' | relative_url }}"><strong>APB VIP</strong><span>APB3 and APB4 in one image, wait states and PSLVERR.</span></a></li>
+  <li><a href="{{ '/docs/ahb-vip/' | relative_url }}"><strong>AHB VIP</strong><span>AHB-Lite bursts, stalls, error responses and the AHB Full options.</span></a></li>
+  <li><a href="{{ '/docs/best-practices/' | relative_url }}"><strong>Best practices</strong><span>Integration patterns, configuration and regression habits that hold up.</span></a></li>
+</ul>
+
+## Reference material in the repository
+
+Each protocol directory carries deeper documents that are not mirrored on this site: user guides, assertion lists, test plans and spec coverage tables. Browse them under [`axi4/docs`](https://github.com/kiranreddi/kvips/tree/main/axi4/docs), [`apb/docs`](https://github.com/kiranreddi/kvips/tree/main/apb/docs) and [`ahb/docs`](https://github.com/kiranreddi/kvips/tree/main/ahb/docs).
+
+## Getting help
+
+Search the [FAQ]({{ '/docs/faq/' | relative_url }}) first. If your question is not there, [open an issue](https://github.com/kiranreddi/kvips/issues) with the simulator, version and the log excerpt that shows the problem.

@@ -1,87 +1,53 @@
 ---
-layout: default
-title: APB Verification IP
+layout: docs
+title: APB VIP
+description: APB3 and APB4 in one compiled image, with wait states, PSLVERR injection, byte strobes and protection checks.
 permalink: /docs/apb-vip/
 ---
 
-# APB (APB3/APB4) Protocol Verification IP
+## Overview
 
-<div class="hero" style="padding: 2rem; margin: -2rem -2rem 2rem -2rem;">
-<div style="max-width: 800px; margin: 0 auto;">
-<h1 style="color: white; margin-bottom: 1rem;">APB VIP</h1>
-<p style="font-size: 1.25rem; color: rgba(255,255,255,0.95);">
-Professional-grade AMBA APB3/APB4 verification component for low-bandwidth peripheral and register access verification
-</p>
-<div style="display: flex; gap: 0.5rem; flex-wrap: wrap; margin-top: 1.5rem;">
-<span class="badge badge-success">DUT validated v0.1</span>
-<span class="badge badge-info">UVM 1.1d/1.2</span>
-<span class="badge badge-primary">IEEE 1800</span>
-<span class="badge badge-success">Single Image APB3/APB4</span>
-</div>
-</div>
-</div>
+The APB VIP verifies AMBA APB3 and APB4 interfaces, usually register blocks and slow peripherals. One compiled image handles both protocols; you pick one at runtime, so a regression can cover APB3 and APB4 without a second build.
 
----
+### Master agent
 
-## 📋 Overview
+- Setup/access phase sequencing
+- Configurable PSEL drop/continuous modes
+- APB3/APB4 protocol compliance
+- Configurable address/data widths
+- PPROT generation (APB4)
+- PSTRB byte-lane control (APB4)
 
-The KVIPS APB VIP is a vendor-neutral SystemVerilog/UVM verification component supporting both APB3 and APB4 protocols in a **single compiled image** with runtime protocol selection. Ideal for verifying register access interfaces and low-bandwidth peripheral connections.
+### Slave agent
 
-<div class="grid grid-2" style="margin: 2rem 0;">
-<div class="card">
-<h3>🎯 Master Agent</h3>
-<ul>
-<li>Setup/access phase sequencing</li>
-<li>Configurable PSEL drop/continuous modes</li>
-<li>APB3/APB4 protocol compliance</li>
-<li>Configurable address/data widths</li>
-<li>PPROT generation (APB4)</li>
-<li>PSTRB byte-lane control (APB4)</li>
-</ul>
-</div>
+- Word-addressed memory model
+- Configurable wait states (PREADY control)
+- Error injection (PSLVERR responses)
+- Address range-based error injection
+- PSTRB-aware byte-lane writes (APB4)
+- Multiple PSEL support
 
-<div class="card">
-<h3>🔄 Slave Agent</h3>
-<ul>
-<li>Word-addressed memory model</li>
-<li>Configurable wait states (PREADY control)</li>
-<li>Error injection (PSLVERR responses)</li>
-<li>Address range-based error injection</li>
-<li>PSTRB-aware byte-lane writes (APB4)</li>
-<li>Multiple PSEL support</li>
-</ul>
-</div>
+### Protocol checkers
 
-<div class="card">
-<h3>✅ Protocol Checkers</h3>
-<ul>
-<li>Setup/access phase timing validation</li>
-<li>Signal stability assertions</li>
-<li>APB3-specific checks</li>
-<li>APB4-specific checks (PPROT, PSTRB)</li>
-<li>Runtime assertion enable/disable switches</li>
-<li>PSEL/PENABLE sequencing checks</li>
-</ul>
-</div>
+- Setup/access phase timing validation
+- Signal stability assertions
+- APB3-specific checks
+- APB4-specific checks (PPROT, PSTRB)
+- Runtime assertion enable/disable switches
+- PSEL/PENABLE sequencing checks
 
-<div class="card">
-<h3>📊 Verification Features</h3>
-<ul>
-<li>Expected memory scoreboard</li>
-<li>Transaction reconstruction on completion</li>
-<li>Functional coverage collection</li>
-<li>Optional transaction recording (UVM TR)</li>
-<li>Configurable trace levels</li>
-<li>Read data integrity checking</li>
-</ul>
-</div>
-</div>
+### Checking and debug
 
----
+- Expected memory scoreboard
+- Transaction reconstruction on completion
+- Functional coverage collection
+- Optional transaction recording (UVM TR)
+- Configurable trace levels
+- Read data integrity checking
 
-## 🔌 Protocol Selection
+## Choosing APB3 or APB4
 
-The APB VIP supports both APB3 and APB4 in a **single compiled image**. The interface always includes APB4 signals (`PPROT`, `PSTRB`), but the mode determines their behavior:
+The interface always carries the APB4 signals (`PPROT`, `PSTRB`). The mode decides what the VIP does with them:
 
 ```bash
 # APB3 mode - legacy compatibility
@@ -95,17 +61,13 @@ The APB VIP supports both APB3 and APB4 in a **single compiled image**. The inte
 # All APB4 assertions are enabled
 ```
 
-<div class="alert alert-info">
-<strong>📝 Note:</strong> In APB3 mode, the master forces APB3-compliant semantics (PSTRB=all 1's, PPROT=0) and APB4-specific assertions are automatically disabled.
-</div>
+In APB3 mode the master drives `PSTRB` to all ones and `PPROT` to zero, and the APB4-only assertions switch off.
 
----
+## Quick start
 
-## 🚀 Quick Start
+### Run the examples
 
-### Run Example Tests
-
-Navigate to the APB examples directory and run tests:
+From the repository root:
 
 ```bash
 cd apb/examples/
@@ -136,31 +98,26 @@ make regress-verilator
 make questa USE_LSF=1 TEST=apb_b2b_smoke_test PLUSARGS='+APB_PROTOCOL=APB4'
 ```
 
-> 📝 Note: SVA assertions are skipped under Verilator.
+Verilator skips the SVA assertions.
 
-### Available Test Cases
+### Back-to-back tests
 
-| Test Name | Description | Protocol |
+| Test | What it checks | Protocol |
 |-----------|-------------|----------|
-| `apb_b2b_smoke_test` | Basic back-to-back read/write transfers | APB3/APB4 |
-| `apb_wait_state_test` | Tests slave wait state insertion (PREADY=0) | APB3/APB4 |
-| `apb_error_test` | Error response injection (PSLVERR) testing | APB3/APB4 |
-| `apb_strobe_test` | Byte-lane strobing tests | APB4 only |
-| `apb_prot_test` | PPROT signal generation tests | APB4 only |
-| `apb_random_stress_test` | Random mixed transactions | APB3/APB4 |
+| `apb_b2b_smoke_test` | Basic reads and writes | APB3/APB4 |
+| `apb_b2b_wait_state_test` | Slave wait states (PREADY low) | APB3/APB4 |
+| `apb_b2b_error_injection_test` | PSLVERR responses | APB3/APB4 |
+| `apb_b2b_apb4_strobe_mask_test` | Byte-lane writes through PSTRB | APB4 only |
+| `apb_b2b_apb4_pprot_variation_test` | PPROT values | APB4 only |
+| `apb_b2b_random_stress_test` | Random mixed traffic | APB3/APB4 |
+| `apb_b2b_back_to_back_test` | Transfers with no idle cycles between them | APB3/APB4 |
+| `apb_b2b_reset_sanity_test` | Bus state through reset | APB3/APB4 |
 
----
+## APB4 RTL-DUT verification
 
-## 🧪 APB4 RTL-DUT verification
+The [`apb/examples/uvm_dut/`](https://github.com/kiranreddi/kvips/tree/main/apb/examples/uvm_dut/) flow connects the APB4 master to a byte-addressed RAM written in plain RTL, instead of the VIP slave used in the back-to-back bench. Its eight tests cover deterministic readback, continuous transfers, `PSTRB`, `PPROT`, wait states, the edge of the mapped range, `PSLVERR` on unmapped addresses, and random APB4 traffic.
 
-The separate [`apb/examples/uvm_dut/`](https://github.com/kiranreddi/kvips/tree/main/apb/examples/uvm_dut/)
-flow connects the KVIPS APB4 master to a byte-addressed signal-level RAM DUT.
-It is an executable integration target, not the APB master/slave loopback
-demo. The eight DUT tests cover deterministic readback, continuous transfers,
-`PSTRB`, `PPROT`, wait states, the mapped boundary, unmapped `PSLVERR`, and
-randomized APB4 traffic.
-
-Run the evidence-gated commercial regressions from the repository root:
+Run the gated regressions from the repository root:
 
 ```bash
 make -C apb/examples regress-rtl-questa USE_LSF=1
@@ -168,17 +125,11 @@ make -C apb/examples regress-rtl-vcs USE_LSF=1
 make -C apb/examples regress-rtl-xcelium USE_LSF=1
 ```
 
-The gate requires observed monitor handshakes, expected error behavior, zero
-protocol/UVM/simulator errors, and zero scoreboard mismatches. GitHub Actions
-runs the DUT list with Verilator; Verilator remains a CI-only path on the
-development workstation. The complete test matrix and remaining single-slave
-boundaries are in the [APB4 DUT verification milestone](https://github.com/kiranreddi/kvips/blob/main/apb/docs/dut_verification.md).
+A test passes only if the monitor saw real handshakes, errors appeared exactly where expected, and there are no protocol, UVM or simulator errors and no scoreboard mismatches. GitHub Actions runs the same list on Verilator. The full matrix, and what a single-slave setup cannot cover, are in the [APB4 DUT milestone notes](https://github.com/kiranreddi/kvips/blob/main/apb/docs/dut_verification.md).
 
----
+## Architecture
 
-## 📐 Architecture
-
-### Component Hierarchy
+### Component hierarchy
 
 ```
 apb_env
@@ -194,7 +145,7 @@ apb_env
 └── apb_txn_logger (optional)
 ```
 
-### Directory Structure
+### Directory structure
 
 ```
 kvips/apb/
@@ -234,11 +185,9 @@ kvips/apb/
 └── README.md                       # Quick reference
 ```
 
----
+## Configuration
 
-## ⚙️ Configuration
-
-### Key Configuration Knobs
+### Main configuration fields
 
 ```systemverilog
 class apb_cfg extends uvm_object;
@@ -284,7 +233,7 @@ class apb_cfg extends uvm_object;
 endclass
 ```
 
-### Runtime Configuration via Plusargs
+### Plusargs
 
 ```bash
 # Protocol mode selection
@@ -299,158 +248,107 @@ endclass
 +KVIPS_APB_SB_WARN_UNINIT  # Warn on reads from uninitialized memory
 ```
 
----
+## Feature details
 
-## 📊 Supported Features
+### APB3
 
-### ✅ APB3 Features (Current)
+- Master driver with setup/access phase sequencing
+- Optional drop/continuous PSEL style
+- Slave responder with word-addressed memory model
+- Configurable wait-state insertion (PREADY control)
+- Error injection (PSLVERR) by address range
+- Monitor with transaction reconstruction
+- Scoreboard with expected memory model
+- Read data integrity checking
 
-- ✅ Master driver with setup/access phase sequencing
-- ✅ Optional drop/continuous PSEL style
-- ✅ Slave responder with word-addressed memory model
-- ✅ Configurable wait-state insertion (PREADY control)
-- ✅ Error injection (PSLVERR) by address range
-- ✅ Monitor with transaction reconstruction
-- ✅ Scoreboard with expected memory model
-- ✅ Read data integrity checking
+### APB4 additions
 
-### ✅ APB4 Features (APB3 + Enhancements)
-
-- ✅ PPROT signal generation and checking
+- PPROT signal generation and checking
   - Optional randomization
   - Protocol-aware constraints
-- ✅ PSTRB byte-lane strobing
+- PSTRB byte-lane strobing
   - Byte-lane masked writes in memory model
   - Optional randomization or full strobes
-- ✅ APB4-specific assertions
+- APB4-specific assertions
   - Automatically enabled in APB4 mode
   - Gated off in APB3 mode
 
-### ✅ Multi-Select Support
+### Multiple slaves
 
-- ✅ Vector PSEL[NSEL-1:0] interface support
-- ✅ Configurable NSEL parameter
-- ✅ Master selects specific sel_index
+- Vector PSEL[NSEL-1:0] interface support
+- Configurable NSEL parameter
+- Master selects specific sel_index
 
-### 📋 Limitations & Future Enhancements
+### Limitations and plans
 
-#### Current Limitations
-- 📋 Slave memory model is simplified (not a full register model)
-- 📋 No negative/bad-driver test modes yet
-- 📋 Limited constrained random coverage scenarios
+#### Limitations
+- The slave memory model is a plain memory, not a register model.
+- There are no deliberate protocol-violation modes yet.
+- Constrained-random scenarios are still thin.
 
-#### Planned Enhancements
-- 📋 Register abstraction layer (RAL) integration
-- 📋 Advanced error injection modes
-- 📋 Protocol violation tests
-- 📋 Formal verification property exports
-- 📋 Performance monitoring
-- 📋 Multi-master arbitration scenarios
+#### Planned
+- Register abstraction layer (RAL) integration
+- Advanced error injection modes
+- Protocol violation tests
+- Formal verification property exports
+- Performance monitoring
+- Multi-master arbitration scenarios
 
----
+## APB3 and APB4 compared
 
-## 🔍 APB3 vs APB4 Comparison
+| Feature | APB3 | APB4 |
+|---|---|---|
+| PSEL/PENABLE | Yes | Yes |
+| PADDR/PWDATA/PRDATA | Yes | Yes |
+| PWRITE | Yes | Yes |
+| PREADY | Yes | Yes |
+| PSLVERR | Yes | Yes |
+| PPROT[2:0] | No | Yes |
+| PSTRB[n-1:0] | No | Yes |
+| Write granularity | Full word only | Byte-lane selective |
+| Protection types | None | Normal, privileged, secure |
 
-<table>
-<thead>
-<tr>
-<th>Feature</th>
-<th>APB3</th>
-<th>APB4</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td><strong>PSEL/PENABLE</strong></td>
-<td>✅</td>
-<td>✅</td>
-</tr>
-<tr>
-<td><strong>PADDR/PWDATA/PRDATA</strong></td>
-<td>✅</td>
-<td>✅</td>
-</tr>
-<tr>
-<td><strong>PWRITE</strong></td>
-<td>✅</td>
-<td>✅</td>
-</tr>
-<tr>
-<td><strong>PREADY</strong></td>
-<td>✅</td>
-<td>✅</td>
-</tr>
-<tr>
-<td><strong>PSLVERR</strong></td>
-<td>✅</td>
-<td>✅</td>
-</tr>
-<tr>
-<td><strong>PPROT[2:0]</strong></td>
-<td>❌</td>
-<td>✅ Protection control</td>
-</tr>
-<tr>
-<td><strong>PSTRB[n-1:0]</strong></td>
-<td>❌</td>
-<td>✅ Byte lane strobes</td>
-</tr>
-<tr>
-<td><strong>Write Granularity</strong></td>
-<td>Full word only</td>
-<td>Byte-lane selective</td>
-</tr>
-<tr>
-<td><strong>Protection Types</strong></td>
-<td>None</td>
-<td>Normal/Privileged/Secure</td>
-</tr>
-</tbody>
-</table>
+## Bringing up a new design
 
----
+Run these in order. Each one adds one behaviour, so the first failure points at the feature that broke.
 
-## 🔍 Debug Workflow
-
-### Recommended Bring-Up Sequence
-
-1. **Start with basic APB4 transfers:**
+1. Basic APB4 transfers:
    ```bash
    make questa TEST=apb_b2b_smoke_test PLUSARGS='+APB_PROTOCOL=APB4'
    ```
-   Verifies basic read/write operations with APB4
+   Basic APB4 reads and writes.
 
-2. **Test APB3 backward compatibility:**
+2. APB3 mode:
    ```bash
    make questa TEST=apb_b2b_smoke_test PLUSARGS='+APB_PROTOCOL=APB3'
    ```
-   Ensures APB3 mode works correctly
+   The same traffic in APB3 mode.
 
-3. **Enable wait states:**
+3. Wait states:
    ```bash
-   make questa TEST=apb_wait_state_test PLUSARGS='+APB_PROTOCOL=APB4'
+   make questa TEST=apb_b2b_wait_state_test PLUSARGS='+APB_PROTOCOL=APB4'
    ```
-   Tests slave PREADY stalling
+   Slave stalls on PREADY.
 
-4. **Test byte strobes (APB4 only):**
+4. Byte strobes (APB4 only):
    ```bash
-   make questa TEST=apb_strobe_test PLUSARGS='+APB_PROTOCOL=APB4'
+   make questa TEST=apb_b2b_apb4_strobe_mask_test PLUSARGS='+APB_PROTOCOL=APB4'
    ```
-   Verifies PSTRB byte-lane writes
+   Byte-lane writes.
 
-5. **Enable error injection:**
+5. Error responses:
    ```bash
-   make questa TEST=apb_error_test PLUSARGS='+APB_PROTOCOL=APB4'
+   make questa TEST=apb_b2b_error_injection_test PLUSARGS='+APB_PROTOCOL=APB4'
    ```
-   Tests PSLVERR error responses
+   PSLVERR responses.
 
-6. **Random stress testing:**
+6. Random stress:
    ```bash
-   make questa TEST=apb_random_stress_test PLUSARGS='+APB_PROTOCOL=APB4'
+   make questa TEST=apb_b2b_random_stress_test PLUSARGS='+APB_PROTOCOL=APB4'
    ```
-   Runs mixed random transactions
+   Mixed random traffic.
 
-### Debug Options
+### Debug switches
 
 ```bash
 # Verbose UVM messaging
@@ -469,26 +367,21 @@ endclass
 +APB_PROTOCOL=APB3  # or APB4
 ```
 
----
+## Reference documents
 
-## 📚 Detailed Documentation
+These live in [`apb/docs/`](https://github.com/kiranreddi/kvips/tree/main/apb/docs/) in the repository:
 
-For comprehensive information, refer to the following source documents in
-[`apb/docs/`](https://github.com/kiranreddi/kvips/tree/main/apb/docs/):
+- [User guide](https://github.com/kiranreddi/kvips/blob/main/apb/docs/user_guide.md): Detailed configuration and usage
+- [Integration guide](https://github.com/kiranreddi/kvips/blob/main/apb/docs/integration_guide.md): Step-by-step integration
+- [Supported features](https://github.com/kiranreddi/kvips/blob/main/apb/docs/supported_features.md): Complete feature list
+- [Assertions](https://github.com/kiranreddi/kvips/blob/main/apb/docs/assertions.md): SVA checker documentation
+- [Testplan](https://github.com/kiranreddi/kvips/blob/main/apb/docs/testplan.md): Test coverage mapping
+- [Directory structure](https://github.com/kiranreddi/kvips/blob/main/apb/docs/directory_structure.md): File organization
+- [Apb4 dut verification](https://github.com/kiranreddi/kvips/blob/main/apb/docs/dut_verification.md): Executable DUT test matrix and evidence rules
 
-- **[User Guide](https://github.com/kiranreddi/kvips/blob/main/apb/docs/user_guide.md)** - Detailed configuration and usage
-- **[Integration Guide](https://github.com/kiranreddi/kvips/blob/main/apb/docs/integration_guide.md)** - Step-by-step integration
-- **[Supported Features](https://github.com/kiranreddi/kvips/blob/main/apb/docs/supported_features.md)** - Complete feature list
-- **[Assertions](https://github.com/kiranreddi/kvips/blob/main/apb/docs/assertions.md)** - SVA checker documentation
-- **[Testplan](https://github.com/kiranreddi/kvips/blob/main/apb/docs/testplan.md)** - Test coverage mapping
-- **[Directory Structure](https://github.com/kiranreddi/kvips/blob/main/apb/docs/directory_structure.md)** - File organization
-- **[APB4 DUT verification](https://github.com/kiranreddi/kvips/blob/main/apb/docs/dut_verification.md)** - Executable DUT test matrix and evidence rules
+## Integration
 
----
-
-## 💡 Integration Example
-
-### Minimal Testbench Integration
+### Minimal testbench
 
 ```systemverilog
 // 1. Instantiate APB interface
@@ -550,12 +443,9 @@ class my_test extends uvm_test;
 endclass
 ```
 
----
+## Where the tests live
 
-## 🎓 Example Tests
-
-The back-to-back tests are located in `kvips/apb/examples/uvm_back2back/`.
-The APB4 RTL-DUT tests are located in `kvips/apb/examples/uvm_dut/`:
+Back-to-back tests are in `apb/examples/uvm_back2back/`. The APB4 RTL-DUT tests are in `apb/examples/uvm_dut/`:
 
 ```
 examples/
@@ -565,10 +455,10 @@ examples/
 ├── tests/
 │   ├── apb_base_test.sv
 │   ├── apb_b2b_smoke_test.sv
-│   ├── apb_wait_state_test.sv
-│   ├── apb_error_test.sv
-│   ├── apb_strobe_test.sv      # APB4 only
-│   └── apb_random_stress_test.sv
+│   ├── apb_b2b_wait_state_test.sv
+│   ├── apb_b2b_error_injection_test.sv
+│   ├── apb_b2b_apb4_strobe_mask_test.sv      # APB4 only
+│   └── apb_b2b_random_stress_test.sv
 └── sim/
     ├── Makefile
     ├── run_questa.sh
@@ -581,47 +471,6 @@ uvm_dut/
 └── sim/                          # Commercial and Verilator runners
 ```
 
----
+## Simulator versions
 
-## 🔧 Validated Tool Versions
-
-<div style="display: flex; gap: 0.5rem; flex-wrap: wrap; margin: 1rem 0;">
-<span class="badge badge-info">Siemens Questa 2025.3_2</span>
-<span class="badge badge-info">Synopsys VCS 2025.06_1</span>
-<span class="badge badge-info">Cadence Xcelium 25.03.007</span>
-</div>
-
----
-
-## 📞 Support & Resources
-
-<div class="grid grid-2" style="margin: 2rem 0;">
-<div class="card">
-<h4>📖 Documentation</h4>
-<ul>
-<li><a href="{{ '/docs/getting-started' | relative_url }}">Getting Started</a></li>
-<li><a href="{{ '/docs/best-practices' | relative_url }}">Best Practices</a></li>
-<li><a href="{{ '/docs/faq' | relative_url }}">FAQ</a></li>
-</ul>
-</div>
-
-<div class="card">
-<h4>💬 Community</h4>
-<ul>
-<li><a href="https://github.com/kiranreddi/kvips/discussions">Discussions</a></li>
-<li><a href="https://github.com/kiranreddi/kvips/issues">Report Issues</a></li>
-<li><a href="{{ '/docs/vips' | relative_url }}">VIP Catalog</a></li>
-</ul>
-</div>
-</div>
-
----
-
-<div style="text-align: center; margin: 3rem 0; padding: 2rem; background: var(--bg-secondary); border-radius: var(--radius-xl);">
-<h3>Ready to Verify APB Interfaces?</h3>
-<p style="font-size: 1.125rem; color: var(--text-secondary); margin: 1rem 0;">
-Get started with KVIPS APB VIP and accelerate your register verification!
-</p>
-<a href="{{ '/docs/getting-started' | relative_url }}" class="btn btn-primary">Get Started</a>
-<a href="https://github.com/kiranreddi/kvips" class="btn btn-secondary">View on GitHub</a>
-</div>
+The maintainer last ran the APB VIP on Questa 2025.3_2, VCS 2025.06_1 and Xcelium 25.03.007. Verilator runs in CI on every change. See [validation status]({{ '/vips/#validation-status' | relative_url }}) for the other VIPs.

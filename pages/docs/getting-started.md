@@ -1,155 +1,78 @@
 ---
-layout: default
-title: Getting Started with KVIPS
+layout: docs
+title: Getting started
+description: Clone the repository, run your first regression, and add a KVIPS agent to your own testbench.
 permalink: /docs/getting-started/
 ---
 
-<section class="hero" style="padding: 2.5rem 0; margin: -2rem -2rem 2rem -2rem;">
-  <div class="hero-content hero-content--wide">
-    <p class="hero-eyebrow">Getting Started</p>
-    <h1 class="hero-title">Launch KVIPS in minutes</h1>
-    <p class="hero-subtitle">Vendor-neutral SystemVerilog UVM VIPs with clean APIs, evidence-gated regressions, and Verilator-ready scripts.</p>
-    <div class="hero-buttons">
-      <a href="{{ '/vips/' | relative_url }}" class="btn btn-outline">VIP Catalog</a>
-      <a href="https://github.com/kiranreddi/kvips" class="btn btn-secondary" target="_blank" rel="noopener">GitHub</a>
-    </div>
-  </div>
-</section>
+This guide gets an AXI4 back-to-back example running, then shows the four steps for wiring a VIP into an existing testbench. The APB and AHB VIPs follow the same pattern.
 
-<section class="section-padding bg-secondary" style="margin: 0 -2rem 2rem -2rem;">
-  <div class="container">
-    <div class="feature-grid">
-      <div class="feature-item">
-        <div class="feature-icon">1</div>
-        <h3 class="feature-title">Clone the repo</h3>
-        <p class="feature-description">Grab the latest release and verify the layout.</p>
-      </div>
-      <div class="feature-item">
-        <div class="feature-icon">2</div>
-        <h3 class="feature-title">Pick your simulator</h3>
-        <p class="feature-description">Questa, VCS, Xcelium, or Verilator — all supported.</p>
-      </div>
-      <div class="feature-item">
-        <div class="feature-icon">3</div>
-        <h3 class="feature-title">Run the sample</h3>
-        <p class="feature-description">Launch AXI4 back-to-back and confirm the pass banner.</p>
-      </div>
-    </div>
-  </div>
-</section>
+## Prerequisites
 
-## 📋 Prerequisites
+You need at least one simulator:
 
-Before you begin, ensure you have:
+| Simulator | Minimum version | Last run by the maintainer |
+|---|---|---|
+| Siemens Questa | 2024.1 | 2025.3_2 |
+| Synopsys VCS | 2024.12 | 2025.06_1 |
+| Cadence Xcelium | 24.09 | 25.03.007 |
+| Verilator | 5.0 | Run in CI on every change |
 
-<div class="alert alert-info">
-<strong>Required Tools:</strong> At least one of the following EDA simulators installed and licensed:
-<ul>
-<li>Siemens Questa 2024.1 or later (validated: 2025.3_2)</li>
-<li>Synopsys VCS 2024.12 or later (validated: 2025.06_1)</li>
-<li>Cadence Xcelium 24.09 or later (validated: 25.03.007)</li>
-<li>Verilator 5.0 or later (validated: 5.045)</li>
-</ul>
-</div>
+You also need:
 
-### System Requirements
+- Linux (RHEL or CentOS 7/8, Ubuntu 18.04 or newer), with bash or csh/tcsh
+- 8 GB of RAM, 16 GB for large testbenches
+- About 1 GB of disk for the repository and simulation output
+- Working knowledge of SystemVerilog (IEEE 1800-2017), UVM 1.1d or 1.2, and the protocol you are verifying
 
-- **OS**: Linux (RHEL 7/8, CentOS 7/8, Ubuntu 18.04+)
-- **Shell**: bash or csh/tcsh
-- **Memory**: Minimum 8GB RAM (16GB+ recommended for large testbenches)
-- **Disk**: ~1GB for repository and simulation artifacts
+## Run your first example
 
-### Knowledge Prerequisites
-
-- SystemVerilog (IEEE 1800-2017)
-- UVM Methodology (Accellera UVM 1.1d or 1.2)
-- Basic understanding of the protocol you're working with
-
----
-
-## 🚀 Quick Start (5 Minutes)
-
-### Step 1: Clone the Repository
+### 1. Clone the repository
 
 ```bash
-# Clone KVIPS repository
 git clone https://github.com/kiranreddi/kvips.git
 cd kvips
-
-# Verify structure
-ls -la
-# You should see: axi4/, common/, README.md, etc.
 ```
 
-### Step 2: Run Your First Example
+The fastest check is the top-level smoke target, which runs one Verilator test per protocol:
 
-Choose your simulator and run the AXI4 back-to-back example:
+```bash
+make test-smoke
+```
 
-#### Option A: Siemens Questa
+### 2. Run the AXI4 example on your simulator
+
+Every simulator has a run script in the same directory:
 
 ```bash
 cd axi4/examples/uvm_back2back/sim
-
-# Single test
-./run_questa.sh +UVM_TESTNAME=axi4_b2b_test
-
-# With waveforms (VCD)
-./run_questa.sh +UVM_TESTNAME=axi4_b2b_test +KVIPS_WAVES
-
-# With waveforms (FSDB, requires Verdi/Novas PLI)
-./run_questa_fsdb.sh +UVM_TESTNAME=axi4_b2b_test
-
-# Full regression
-module load lsf
-cd ../../..
-make -C kvips/axi4/examples regress-questa USE_LSF=1
 ```
 
-#### Option B: Synopsys VCS
+Pick the line for your tool. Add `+KVIPS_WAVES` to any of them to dump a VCD.
 
 ```bash
-cd axi4/examples/uvm_back2back/sim
-
-# Single test
-./run_vcs.sh +UVM_TESTNAME=axi4_b2b_test
-
-# With waveforms (VCD)
-./run_vcs.sh +UVM_TESTNAME=axi4_b2b_test +KVIPS_WAVES
-```
-
-#### Option C: Cadence Xcelium
-
-```bash
-cd axi4/examples/uvm_back2back/sim
-
-# Single test
-./run_xcelium.sh +UVM_TESTNAME=axi4_b2b_test
-
-# With waveforms (VCD)
-./run_xcelium.sh +UVM_TESTNAME=axi4_b2b_test +KVIPS_WAVES
-```
-
-#### Option D: Verilator (Open Source)
-
-```bash
-cd axi4/examples/uvm_back2back/sim
-
-# Single test
+./run_questa.sh    +UVM_TESTNAME=axi4_b2b_test
+./run_vcs.sh       +UVM_TESTNAME=axi4_b2b_test
+./run_xcelium.sh   +UVM_TESTNAME=axi4_b2b_test
 ./run_verilator.sh +UVM_TESTNAME=axi4_b2b_test
-
-# Full regression
-cd ../../..
-make -C kvips/axi4/examples regress-verilator
 ```
 
-> 📝 Note: SVA assertions are skipped under Verilator.
+For FSDB waves on Questa, use `./run_questa_fsdb.sh +UVM_TESTNAME=axi4_b2b_test`. It needs the Verdi/Novas PLI.
 
-### Step 3: Verify Success
+Verilator skips the SVA assertions, so a Verilator pass checks the scoreboard and monitors but not the protocol rules. Run a commercial simulator before trusting assertion coverage.
 
-Look for these indicators in the simulation output:
+To run the whole AXI4 suite, go back to the repository root:
+
+```bash
+make -C axi4/examples regress-verilator
+make -C axi4/examples regress-questa            # add USE_LSF=1 to submit through LSF
+```
+
+### 3. Check the result
+
+A passing run ends with no errors or fatals in the UVM report summary, and the scoreboard reports zero mismatches:
 
 ```
-UVM_INFO @ 1000ns: axi4_b2b_test [TEST] Test passed!
 ** Report counts by severity
 UVM_INFO    :  250
 UVM_WARNING :    0
@@ -157,87 +80,66 @@ UVM_ERROR   :    0
 UVM_FATAL   :    0
 ```
 
-<div class="alert alert-success">
-<strong>✅ Success!</strong> You've successfully run your first KVIPS simulation. Continue reading to learn how to integrate VIPs into your own testbench.
-</div>
+Any `UVM_ERROR` fails the test, including scoreboard mismatches and assertion failures.
 
-### Optional: Try the APB example
+### Try APB and AHB
 
-KVIPS APB VIP supports APB3 and APB4 in a **single compiled image** with a runtime switch:
+The APB VIP covers APB3 and APB4 in one compiled image. `+APB_PROTOCOL` picks the variant at runtime:
 
 ```bash
-make -C kvips/apb/examples list-tests
-make -C kvips/apb/examples questa TEST=apb_b2b_smoke_test PLUSARGS='+APB_PROTOCOL=APB4'
-make -C kvips/apb/examples questa TEST=apb_b2b_smoke_test PLUSARGS='+APB_PROTOCOL=APB3'
-
-# Verilator (open source)
-make -C kvips/apb/examples verilator TEST=apb_b2b_smoke_test PLUSARGS='+APB_PROTOCOL=APB4'
-make -C kvips/apb/examples regress-verilator
+make -C apb/examples list-tests
+make -C apb/examples questa    TEST=apb_b2b_smoke_test PLUSARGS='+APB_PROTOCOL=APB4'
+make -C apb/examples verilator TEST=apb_b2b_smoke_test PLUSARGS='+APB_PROTOCOL=APB3'
+make -C apb/examples regress-verilator
 ```
 
-### DUT integration smoke tests
+AHB uses the same targets: `make -C ahb/examples list-tests`, then `verilator TEST=ahb_smoke_test`.
 
-The AXI4 and APB4 DUT examples exercise the VIP against signal-level RTL,
-rather than another VIP responder. Run one smoke test with a commercial
-simulator, or use the evidence-gated regressions described in the milestone
-documents:
+### DUT integration tests
+
+The DUT examples drive signal-level RTL instead of a second VIP acting as the responder. They are closer to what your own testbench will look like:
 
 ```bash
-make -C kvips/axi4/examples rtl-questa TEST=axi4_dut_smoke_test
-make -C kvips/apb/examples rtl-questa RTL_TEST=apb_dut_smoke_test
-
-make -C kvips/axi4/examples regress-rtl-questa USE_LSF=1
-make -C kvips/apb/examples regress-rtl-questa USE_LSF=1
+make -C axi4/examples verilator-dut
+make -C axi4/examples rtl-questa TEST=axi4_dut_smoke_test
+make -C apb/examples  rtl-questa RTL_TEST=apb_dut_smoke_test
+make -C axi4/examples regress-rtl-questa USE_LSF=1
 ```
 
-See [`axi4/docs/dut_verification.md`](https://github.com/kiranreddi/kvips/blob/main/axi4/docs/dut_verification.md)
-and [`apb/docs/dut_verification.md`](https://github.com/kiranreddi/kvips/blob/main/apb/docs/dut_verification.md)
-for the complete test lists and pass/fail evidence rules.
+Each protocol's milestone notes list the full test set and the pass rules: [AXI4](https://github.com/kiranreddi/kvips/blob/main/axi4/docs/dut_verification.md), [APB4](https://github.com/kiranreddi/kvips/blob/main/apb/docs/dut_verification.md) and [AHB](https://github.com/kiranreddi/kvips/blob/main/ahb/docs/dut_verification.md).
 
----
-
-## 📦 Repository Structure
-
-Understanding the KVIPS organization:
+## Repository layout
 
 ```
 kvips/
-├── common/                    # Shared utilities and macros
-│   └── sv/
-│       ├── kvips_macros.svh  # Common macro definitions
-│       └── kvips_wave_dump.svh # Waveform control
-├── axi4/                      # AXI4 Full VIP
-│   ├── sv/                    # SystemVerilog source
-│   │   ├── if/               # Interface definitions
-│   │   ├── pkg/              # UVM packages
-│   │   ├── uvm/              # UVM components
-│   │   └── assertions/       # SVA checkers
-│   ├── docs/                  # VIP-specific documentation
-│   │   ├── user_guide.md
-│   │   ├── integration_guide.md
-│   │   ├── supported_features.md
-│   │   └── assertions.md
-│   └── examples/              # Working examples
-│       ├── uvm_back2back/    # VIP-to-VIP demo
-│       │   ├── tb/           # Testbench code
-│       │   └── sim/          # Simulation scripts
-│       └── uvm_dut/          # AXI4 master to RTL-DUT integration
-├── apb/                       # APB3/APB4 VIP (stable)
+├── common/
+│   ├── sv/                  Shared macros and wave-dump control
+│   ├── cocotb/              Python bridge for the cocotb examples
+│   └── uvm/                 Patches that let UVM build under Verilator
+├── axi4/                    AXI4 Full VIP
 │   ├── sv/
-│   ├── docs/
-│   └── examples/             # Back-to-back and APB4 DUT flows
-└── README.md                  # Repository overview
+│   │   ├── if/              Interface
+│   │   ├── pkg/             Type and UVM packages
+│   │   ├── uvm/             Agents, drivers, monitor, scoreboard
+│   │   └── assertions/      SVA checkers
+│   ├── docs/                User guide, integration guide, test plan
+│   └── examples/
+│       ├── uvm_back2back/   VIP master against VIP slave
+│       ├── uvm_dut/         VIP against RTL
+│       └── cocotb_dut/      cocotb tests driving the UVM VIP
+├── apb/                     APB3/APB4 VIP, same layout
+├── ahb/                     AHB-Lite/Full VIP, same layout
+├── scripts/                 Lint and Verilator UVM setup
+└── Makefile                 test-smoke, test-verilator, lint
 ```
 
----
+## Add a VIP to your testbench
 
-## 🔧 Basic Integration
+The examples below use AXI4 with a 32-bit address, 64-bit data, 4-bit ID and 1-bit user field. Swap in your own widths, and keep them identical everywhere the parameters appear.
 
-Follow these steps to integrate a KVIPS VIP into your existing testbench:
+### 1. Add it to your compile
 
-### 1. Add to Compilation
-
-Add KVIPS to your filelist or compile script:
+Point the include paths at `common/sv` and the VIP's `if` and `uvm` directories, then compile the two packages and the interface. For Questa:
 
 ```tcl
 # Questa example (compile.do)
@@ -252,7 +154,7 @@ vlog -sv ${KVIPS_ROOT}/axi4/sv/pkg/axi4_uvm_pkg.sv
 vlog -sv ${KVIPS_ROOT}/axi4/sv/if/axi4_if.sv
 ```
 
-Or using a `.f` file:
+Or as a `.f` file:
 
 ```
 +incdir+${KVIPS_ROOT}/common/sv
@@ -264,9 +166,9 @@ ${KVIPS_ROOT}/axi4/sv/pkg/axi4_uvm_pkg.sv
 ${KVIPS_ROOT}/axi4/sv/if/axi4_if.sv
 ```
 
-### 2. Instantiate Interface
+### 2. Instantiate the interface
 
-In your top-level testbench module:
+Create the interface in your top module, connect it to the DUT, and publish it through `uvm_config_db`:
 
 ```systemverilog
 module tb_top;
@@ -312,9 +214,9 @@ module tb_top;
 endmodule
 ```
 
-### 3. Configure Agent
+### 3. Configure the agent
 
-In your UVM test or base test:
+Build an environment config, add one agent config per agent, and hand it to the environment before it is created:
 
 ```systemverilog
 class my_base_test extends uvm_test;
@@ -361,9 +263,9 @@ class my_base_test extends uvm_test;
 endclass
 ```
 
-### 4. Write Sequences
+### 4. Write sequences
 
-Create sequences to drive transactions:
+Sequences use the standard UVM macros on `axi4_item`:
 
 ```systemverilog
 class my_test_seq extends uvm_sequence#(axi4_item#(32, 64, 4, 1));
@@ -396,67 +298,33 @@ class my_test_seq extends uvm_sequence#(axi4_item#(32, 64, 4, 1));
 endclass
 ```
 
----
+## Runtime options
 
-## ⚙️ Configuration Options
+These plusargs work with the example testbenches. The VIP itself reads the `KVIPS_*` ones; the `VIP_*` switches are read by the example `tb_pkg.sv` and set fields on the agent config, so copy that pattern if you want them in your own bench.
 
-### Common Plusargs
+| Plusarg | Effect |
+|---|---|
+| `+UVM_TESTNAME=<test>` | Test to run |
+| `+UVM_VERBOSITY=<level>` | UVM verbosity, for example `UVM_HIGH` |
+| `+KVIPS_WAVES` | Dump waveforms |
+| `+VIP_TRACE` | Print each transaction (example testbenches) |
+| `+KVIPS_AXI4_TRACE` | Print each AXI4 transaction, read by the VIP itself |
+| `+KVIPS_AXI4_TR_RECORD` | UVM transaction recording for AXI4, read by the VIP itself |
+| `+VIP_STATS` | Collect performance statistics |
+| `+VIP_TR` | UVM transaction recording |
+| `+VIP_PIPE` | Pipelined master mode (AXI4) |
+| `+VIP_MAX_OUTS=<n>` | Maximum outstanding transactions (AXI4) |
+| `+KVIPS_AXI4_ASSERT_OFF` | Turn off all AXI4 assertions |
+| `+KVIPS_AXI4_ASSERT_KNOWN` | Add X/Z checks on AXI4 signals |
+| `+KVIPS_AXI4_SB_OFF` | Turn off the AXI4 scoreboard |
 
-| Plusarg | Description | Example |
-|---------|-------------|---------|
-| `+UVM_TESTNAME=<test>` | Specify UVM test to run | `+UVM_TESTNAME=axi4_b2b_test` |
-| `+UVM_VERBOSITY=<level>` | Set UVM verbosity | `+UVM_VERBOSITY=UVM_HIGH` |
-| `+VIP_TRACE` | Enable VIP transaction tracing | `+VIP_TRACE` |
-| `+VIP_STATS` | Enable performance statistics | `+VIP_STATS` |
-| `+VIP_TR` | Enable UVM transaction recording | `+VIP_TR` |
-| `+KVIPS_WAVES` | Dump waveforms | `+KVIPS_WAVES` |
+## Troubleshooting
 
-### AXI4-Specific Plusargs
+<details markdown="1">
+<summary>Compile errors about missing include files</summary>
 
-| Plusarg | Description |
-|---------|-------------|
-| `+KVIPS_AXI4_ASSERT_OFF` | Disable all AXI4 assertions |
-| `+KVIPS_AXI4_ASSERT_KNOWN` | Enable X/Z value checks |
-| `+KVIPS_AXI4_SB_OFF` | Disable scoreboard |
-| `+VIP_PIPE` | Enable pipelined master mode |
-| `+VIP_MAX_OUTS=<n>` | Set max outstanding transactions |
+One of the `+incdir+` paths is missing or points at the wrong place. You need all three:
 
----
-
-## 🎯 Next Steps
-
-Now that you have KVIPS running, explore these resources:
-
-<div class="grid grid-2">
-<div class="card">
-<h3>📖 VIP Documentation</h3>
-<ul>
-<li><a href="{{ site.baseurl }}/vips/axi4/">AXI4 User Guide</a></li>
-<li><a href="https://github.com/kiranreddi/kvips/blob/main/axi4/sv/pkg/axi4_uvm_pkg.sv">AXI4 UVM package/API surface</a></li>
-<li><a href="https://github.com/kiranreddi/kvips/blob/main/axi4/docs/integration_guide.md">AXI4 Integration Guide</a></li>
-</ul>
-</div>
-
-<div class="card">
-<h3>🔧 Advanced Topics</h3>
-<ul>
-<li><a href="{{ site.baseurl }}/docs/best-practices/">Best Practices</a></li>
-<li><a href="https://github.com/kiranreddi/kvips/blob/main/axi4/docs/dut_verification.md">AXI4 DUT milestone</a></li>
-<li><a href="https://github.com/kiranreddi/kvips/blob/main/apb/docs/dut_verification.md">APB4 DUT milestone</a></li>
-</ul>
-</div>
-</div>
-
----
-
-## 🆘 Troubleshooting
-
-### Common Issues
-
-<details>
-<summary><strong>Compilation errors with include paths</strong></summary>
-
-**Solution:** Ensure `+incdir+` paths are set correctly:
 ```bash
 +incdir+${KVIPS_ROOT}/common/sv
 +incdir+${KVIPS_ROOT}/axi4/sv/if
@@ -464,36 +332,26 @@ Now that you have KVIPS running, explore these resources:
 ```
 </details>
 
-<details>
-<summary><strong>Virtual interface is null</strong></summary>
+<details markdown="1">
+<summary>Virtual interface is null</summary>
 
-**Solution:** Check that you're setting the interface in config DB before creating agents:
+The interface was not in `uvm_config_db` when the agent looked for it, or the path does not match the agent's hierarchy. Set it before `run_test()` and check the path string:
+
 ```systemverilog
 uvm_config_db#(virtual axi4_if#(...))::set(null, "*.axi_agent*", "vif", axi_if);
 ```
 </details>
 
-<details>
-<summary><strong>Simulation hangs</strong></summary>
+<details markdown="1">
+<summary>Simulation hangs</summary>
 
-**Solution:** Check for:
-- Missing handshakes (VALID/READY not driven)
-- Clock/reset issues
-- Insufficient timeout values
+Usually a handshake that never completes. Check that every VALID has a READY driver, that reset deasserts, and that the test timeout is long enough for the traffic you generate.
 </details>
 
-### Getting Help
+## Next steps
 
-- 📚 [FAQ]({{ site.baseurl }}/docs/faq/)
-- 🐛 [Issue Tracker](https://github.com/kiranreddi/kvips/issues)
-- 💬 [Discussions](https://github.com/kiranreddi/kvips/discussions)
+- The [AXI4 guide]({{ '/vips/axi4/' | relative_url }}) and the [integration guide](https://github.com/kiranreddi/kvips/blob/main/axi4/docs/integration_guide.md) cover the full configuration surface.
+- [Best practices]({{ '/docs/best-practices/' | relative_url }}) has the patterns that keep a regression stable.
+- The [FAQ]({{ '/docs/faq/' | relative_url }}) answers the common setup questions. Anything else goes to the [issue tracker](https://github.com/kiranreddi/kvips/issues).
 
----
-
-## 📝 License
-
-KVIPS is released under the MIT License. See [LICENSE](https://github.com/kiranreddi/kvips/blob/main/LICENSE) for details.
-
-<div class="alert alert-success" style="margin-top: 2rem;">
-<strong>🎉 You're all set!</strong> Start building robust verification environments with KVIPS. If you have questions or feedback, please open an issue on GitHub.
-</div>
+KVIPS is released under the [MIT License](https://github.com/kiranreddi/kvips/blob/main/LICENSE).

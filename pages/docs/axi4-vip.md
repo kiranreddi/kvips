@@ -1,85 +1,48 @@
 ---
-layout: default
-title: AXI4 Verification IP
+layout: docs
+title: AXI4 VIP
+description: Master and slave agents, SVA protocol checkers and a write-derived read scoreboard for AMBA AXI4 (full).
 permalink: /vips/axi4/
 ---
 
-# AXI4 Full Protocol Verification IP
+## Overview
 
-<div class="hero" style="padding: 2rem; margin: -2rem -2rem 2rem -2rem;">
-<div style="max-width: 800px; margin: 0 auto;">
-<h1 style="color: white; margin-bottom: 1rem;">AXI4 Full VIP</h1>
-<p style="font-size: 1.25rem; color: rgba(255,255,255,0.95);">
-Professional-grade AMBA AXI4 verification component with master/slave agents, protocol checkers, and built-in scoreboard
-</p>
-<div style="display: flex; gap: 0.5rem; flex-wrap: wrap; margin-top: 1.5rem;">
-<span class="badge badge-success">DUT validated v0.1</span>
-<span class="badge badge-info">UVM 1.1d/1.2</span>
-<span class="badge badge-primary">IEEE 1800</span>
-</div>
-</div>
-</div>
+The AXI4 VIP verifies AMBA AXI4 (full) interfaces. It runs on Questa, VCS, Xcelium and Verilator, and ships with two example flows: a VIP-to-VIP back-to-back bench and an RTL-DUT bench. Both run in CI. Read the [known limitations](#known-limitations) and the DUT milestone notes before you depend on it in production.
 
----
+### Master agent
 
-## 📋 Overview
+- Configurable address/data/ID/user widths
+- INCR, FIXED and WRAP bursts
+- Exclusive access support
+- Pipelined outstanding transactions
+- Configurable delays and backpressure
 
-The KVIPS AXI4 VIP provides a portable verification environment for AMBA AXI4
-(full) protocol. Its executable back-to-back and RTL-DUT examples make the
-current integration scope concrete; review the linked gap documents before
-production adoption. It includes:
+### Slave agent
 
-<div class="grid grid-2" style="margin: 2rem 0;">
-<div class="card">
-<h3>🎯 Master Agent</h3>
-<ul>
-<li>Configurable address/data/ID/user widths</li>
-<li>All burst types: INCR, FIXED, WRAP</li>
-<li>Exclusive access support</li>
-<li>Pipelined outstanding transactions</li>
-<li>Configurable delays and backpressure</li>
-</ul>
-</div>
+- Memory model with address range mapping
+- Error injection (SLVERR/DECERR)
+- Configurable response latencies
+- Exclusive reservation tracking
 
-<div class="card">
-<h3>🔄 Slave Agent</h3>
-<ul>
-<li>Flexible memory model</li>
-<li>Error injection (SLVERR/DECERR)</li>
-<li>Configurable response latencies</li>
-<li>Exclusive reservation tracking</li>
-<li>Address range mapping</li>
-</ul>
-</div>
+### Protocol checkers
 
-<div class="card">
-<h3>✅ Protocol Checkers</h3>
-<ul>
-<li>Handshake protocol validation</li>
-<li>Burst legality checks</li>
-<li>4KB boundary enforcement</li>
-<li>Signal stability assertions</li>
-<li>Exclusive access rules</li>
-</ul>
-</div>
+- Handshake protocol validation
+- Burst legality checks
+- 4KB boundary enforcement
+- Signal stability assertions
+- Exclusive access rules
 
-<div class="card">
-<h3>📊 Verification Features</h3>
-<ul>
-<li>Write-derived read scoreboard</li>
-<li>Transaction recording (UVM TR)</li>
-<li>Performance statistics</li>
-<li>Configurable trace levels</li>
-<li>Coverage collection hooks</li>
-</ul>
-</div>
-</div>
+### Checking and debug
 
----
+- Write-derived read scoreboard
+- Transaction recording (UVM TR)
+- Performance statistics
+- Configurable trace levels
+- Functional coverage
 
-## 🚀 Quick Start
+## Quick start
 
-### Minimal Example
+### Minimal example
 
 ```systemverilog
 // 1. Instantiate interface
@@ -124,7 +87,7 @@ axi4_basic_write_seq#(32, 64, 4, 1) seq = new("seq");
 seq.start(env.get_master_sequencer(0));
 ```
 
-### Run Example Simulation
+### Run the example
 
 ```bash
 # Questa
@@ -141,25 +104,20 @@ cd kvips/axi4/examples/uvm_back2back/sim
 ./run_verilator.sh +UVM_TESTNAME=axi4_b2b_test
 ```
 
-> 📝 Note: SVA assertions are skipped under Verilator.
+Verilator skips the SVA assertions. Use a commercial simulator to exercise the protocol checks.
 
----
+## RTL-DUT verification
 
-## 🧪 RTL-DUT verification
-
-The separate [`axi4/examples/uvm_dut/`](https://github.com/kiranreddi/kvips/tree/main/axi4/examples/uvm_dut/)
-flow connects the KVIPS AXI4 master to a byte-addressed signal-level RAM DUT.
-It exercises real handshakes through the interface, assertions, monitor, and
-scoreboard; it is not a VIP-to-VIP loopback. The 11-test list covers:
+The [`axi4/examples/uvm_dut/`](https://github.com/kiranreddi/kvips/tree/main/axi4/examples/uvm_dut/) flow connects the AXI4 master to a byte-addressed RAM written in plain RTL. Every handshake goes through the real interface, assertions, monitor and scoreboard, so a bug in the VIP cannot hide behind a matching bug in a VIP slave. The 11 tests cover:
 
 - single-beat and burst read/write traffic, including INCR/FIXED/WRAP
 - narrow and unaligned byte-lane accesses plus WSTRB behavior
 - 4KB boundary and maximum-length bursts
 - pipelined same-ID traffic and response framing
 - unmapped-address DECERR responses
-- master delays, channel backpressure, and front-door UVM RAL access
+- master delays, channel backpressure and front-door UVM RAL access
 
-Run the evidence-gated commercial regressions from the repository root:
+Run the gated regressions from the repository root:
 
 ```bash
 make -C axi4/examples regress-rtl-questa USE_LSF=1
@@ -167,17 +125,11 @@ make -C axi4/examples regress-rtl-vcs USE_LSF=1
 make -C axi4/examples regress-rtl-xcelium USE_LSF=1
 ```
 
-The gate requires observed read/write handshakes, zero protocol-checker,
-UVM, and simulator errors, and zero scoreboard mismatch beats. The complete
-test matrix and remaining single-device boundaries are recorded in the
-[AXI4 DUT verification milestone](https://github.com/kiranreddi/kvips/blob/main/axi4/docs/dut_verification.md).
-Verilator remains a CI-only path for this DUT flow on the development workstation.
+A test passes only if read and write handshakes were actually observed, and there are no protocol-checker, UVM or simulator errors and no scoreboard mismatches. The full test matrix, and what the single-device setup cannot cover, are in the [AXI4 DUT milestone notes](https://github.com/kiranreddi/kvips/blob/main/axi4/docs/dut_verification.md). Verilator runs this flow in CI only, not on the development workstation.
 
----
+## Architecture
 
-## 📐 Architecture
-
-### Component Hierarchy
+### Component hierarchy
 
 ```
 axi4_env
@@ -193,7 +145,7 @@ axi4_env
 └── axi4_txn_logger (optional)
 ```
 
-### Data Flow
+### Data flow
 
 ```
 Sequence
@@ -205,11 +157,9 @@ Sequencer → Driver → Interface → DUT/Slave
                                             → Coverage Collector
 ```
 
----
+## Configuration
 
-## ⚙️ Configuration
-
-### Agent Configuration (`axi4_agent_cfg`)
+### Agent configuration (`axi4_agent_cfg`)
 
 ```systemverilog
 class axi4_agent_cfg #(
@@ -261,9 +211,9 @@ class axi4_agent_cfg #(
 endclass
 ```
 
-### Common Configuration Patterns
+### Common configurations
 
-#### High-Performance Mode
+#### High throughput
 ```systemverilog
 mst_cfg.master_pipelined = 1;
 mst_cfg.max_outstanding_writes = 16;
@@ -276,7 +226,7 @@ mst_cfg.inter_txn_gap_min = 0;
 mst_cfg.inter_txn_gap_max = 0;
 ```
 
-#### Stress Test Mode
+#### Stress
 ```systemverilog
 mst_cfg.master_aw_delay_min = 0;
 mst_cfg.master_aw_delay_max = 20;
@@ -286,18 +236,16 @@ slv_cfg.slave_read_latency_min = 5;
 slv_cfg.slave_read_latency_max = 50;
 ```
 
-#### Debug Mode
+#### Debug
 ```systemverilog
 mst_cfg.trace_enable = 1;
 mst_cfg.stats_enable = 1;
 // Plus: +UVM_VERBOSITY=UVM_HIGH +VIP_TRACE +VIP_STATS
 ```
 
----
+## Sequence library
 
-## 🎮 Sequence Library
-
-### Basic Sequences
+### Basic sequences
 
 ```systemverilog
 // Single write
@@ -322,7 +270,7 @@ burst_seq.burst_type = AXI4_BURST_INCR;
 burst_seq.start(sequencer);
 ```
 
-### Advanced Sequences
+### Advanced sequences
 
 ```systemverilog
 // Concurrent read/write
@@ -356,7 +304,7 @@ slv_cfg.slave_err_resp = AXI4_RESP_SLVERR;
 // Now reads/writes to 0xF000-0xFFFF will return SLVERR
 ```
 
-### Custom Sequence Example
+### Writing your own sequence
 
 ```systemverilog
 class my_custom_seq extends uvm_sequence #(axi4_item#(32, 64, 4, 1));
@@ -379,15 +327,13 @@ class my_custom_seq extends uvm_sequence #(axi4_item#(32, 64, 4, 1));
 endclass
 ```
 
----
+## Assertions
 
-## ✅ Assertions & Protocol Checking
+### What is checked
 
-### Built-in Assertions
+The SVA checkers bind to the interface and cover these areas:
 
-The VIP includes comprehensive SVA checkers:
-
-#### Handshake Protocol
+#### Handshakes
 ```systemverilog
 // AWVALID must remain high until AWREADY
 property p_aw_valid_stable;
@@ -402,7 +348,7 @@ property p_aw_stable;
 endproperty
 ```
 
-#### Burst Legality
+#### Burst legality
 ```systemverilog
 // INCR bursts: len 0-255
 // FIXED/WRAP bursts: len 0-15
@@ -414,7 +360,7 @@ property p_burst_len_legal;
 endproperty
 ```
 
-#### 4KB Boundary
+#### 4KB boundary
 ```systemverilog
 // Burst must not cross 4KB boundary
 property p_no_4kb_cross;
@@ -424,7 +370,7 @@ property p_no_4kb_cross;
 endproperty
 ```
 
-#### Exclusive Access
+#### Exclusive access
 ```systemverilog
 // Exclusive write must have prior exclusive read with same ID
 property p_exclusive_write_after_read;
@@ -435,7 +381,7 @@ property p_exclusive_write_after_read;
 endproperty
 ```
 
-### Runtime Control
+### Turning checks on and off
 
 ```bash
 # Disable all assertions
@@ -449,15 +395,13 @@ endproperty
 +KVIPS_AXI4_ASSERT_EXCL_OFF       # Disable exclusive access checks
 ```
 
----
+## Scoreboard
 
-## 📊 Scoreboard & Data Checking
+### How reads are checked
 
-### Write-Derived Read Checking
+The scoreboard keeps a byte-wide memory model built from observed writes, then checks every read against it.
 
-The built-in scoreboard implements memory-model checking:
-
-1. **On Write:** Store data to internal memory
+1. On each write, store the bytes whose strobe is set:
    ```systemverilog
    foreach (wr_txn.data[i]) begin
      for (int b = 0; b < STRB_W; b++) begin
@@ -468,7 +412,7 @@ The built-in scoreboard implements memory-model checking:
    end
    ```
 
-2. **On Read:** Compare against stored data
+2. On each read, compare every byte against the model:
    ```systemverilog
    foreach (rd_txn.data[i]) begin
      for (int b = 0; b < STRB_W; b++) begin
@@ -493,9 +437,7 @@ The built-in scoreboard implements memory-model checking:
 // Plusarg: +KVIPS_AXI4_SB_WARN_UNINIT
 ```
 
----
-
-## 📈 Performance Statistics
+## Performance statistics
 
 Enable with `cfg.stats_enable = 1` or `+VIP_STATS`:
 
@@ -527,15 +469,11 @@ Stalls:
   R backpressure:         300 cycles (20%)
 ```
 
----
+## Integration
 
-## 🎓 Integration Examples
+The [getting started guide]({{ '/docs/getting-started/' | relative_url }}) walks through the four integration steps. The repository's [integration guide](https://github.com/kiranreddi/kvips/blob/main/axi4/docs/integration_guide.md) has the details.
 
-### Integrate with Existing Testbench
-
-See the [Integration Guide](https://github.com/kiranreddi/kvips/blob/main/axi4/docs/integration_guide.md) for detailed steps.
-
-### Multiple Agents
+### Multiple agents
 
 ```systemverilog
 class multi_master_test extends axi4_base_test;
@@ -591,58 +529,28 @@ class multi_master_test extends axi4_base_test;
 endclass
 ```
 
----
+## Further reading
 
-## 📚 Additional Resources
+In the repository:
 
-<div class="grid grid-2" style="margin: 2rem 0;">
-<div class="card">
-<h3>📖 Documentation</h3>
-<ul>
-<li><a href="https://github.com/kiranreddi/kvips/blob/main/axi4/docs/user_guide.md">User Guide</a></li>
-<li><a href="https://github.com/kiranreddi/kvips/blob/main/axi4/sv/pkg/axi4_uvm_pkg.sv">UVM package/API surface</a></li>
-<li><a href="https://github.com/kiranreddi/kvips/blob/main/axi4/docs/integration_guide.md">Integration Guide</a></li>
-<li><a href="https://github.com/kiranreddi/kvips/blob/main/axi4/docs/testplan.md">Test Plan</a></li>
-<li><a href="https://github.com/kiranreddi/kvips/blob/main/axi4/docs/assertions.md">Assertions</a></li>
-<li><a href="https://github.com/kiranreddi/kvips/blob/main/axi4/docs/dut_verification.md">RTL-DUT verification</a></li>
-</ul>
-</div>
+- [User guide](https://github.com/kiranreddi/kvips/blob/main/axi4/docs/user_guide.md)
+- [UVM package source](https://github.com/kiranreddi/kvips/blob/main/axi4/sv/pkg/axi4_uvm_pkg.sv)
+- [Integration guide](https://github.com/kiranreddi/kvips/blob/main/axi4/docs/integration_guide.md)
+- [Test plan](https://github.com/kiranreddi/kvips/blob/main/axi4/docs/testplan.md)
+- [Assertions](https://github.com/kiranreddi/kvips/blob/main/axi4/docs/assertions.md)
+- [RTL-DUT verification](https://github.com/kiranreddi/kvips/blob/main/axi4/docs/dut_verification.md)
 
-<div class="card">
-<h3>🔧 Examples & Tools</h3>
-<ul>
-<li><a href="https://github.com/kiranreddi/kvips/tree/main/axi4/examples">Example Testbenches</a></li>
-<li><a href="{{ site.baseurl }}/docs/best-practices/">Debugging and best practices</a></li>
-<li><a href="{{ site.baseurl }}/docs/faq/">FAQ</a></li>
-</ul>
-</div>
-</div>
+On this site and elsewhere:
 
----
+- [Example testbenches](https://github.com/kiranreddi/kvips/tree/main/axi4/examples)
+- [Debugging and best practices]({{ '/docs/best-practices/' | relative_url }})
+- [FAQ]({{ '/docs/faq/' | relative_url }})
 
-## 🐛 Known Limitations
+## Known limitations
 
-<div class="alert alert-warning">
-<ul style="margin: 0;">
-<li><strong>QoS:</strong> QoS fields are present but ordering is not enforced</li>
-<li><strong>Cache:</strong> ARCACHE/AWCACHE checked but not modeled</li>
-<li><strong>Regions:</strong> AWREGION/ARREGION supported but not actively used</li>
-<li><strong>Low-power:</strong> CSYSREQ/CSYSACK not included</li>
-</ul>
-</div>
+- AxQOS fields are carried, but QoS ordering is not enforced.
+- AxCACHE values are checked for legality but caching is not modelled.
+- AxREGION is supported on the interface but nothing uses it.
+- The low-power interface (CSYSREQ, CSYSACK, CACTIVE) is not included.
 
----
-
-## 📜 License & Support
-
-- **License:** MIT (see [LICENSE](https://github.com/kiranreddi/kvips/blob/main/LICENSE))
-- **Issues:** [GitHub Issue Tracker](https://github.com/kiranreddi/kvips/issues)
-- **Discussions:** [GitHub Discussions](https://github.com/kiranreddi/kvips/discussions)
-
-<div style="text-align: center; margin-top: 3rem; padding: 2rem; background: linear-gradient(135deg, var(--primary-color) 0%, var(--secondary-color) 100%); border-radius: var(--radius-2xl); color: white;">
-<h3 style="color: white; margin-bottom: 1rem;">Ready to use AXI4 VIP?</h3>
-<p style="font-size: 1.125rem; margin-bottom: 1.5rem; color: rgba(255,255,255,0.95);">
-Download KVIPS and start verifying your AXI4 designs today!
-</p>
-<a href="{{ site.baseurl }}/docs/getting-started/" class="btn btn-secondary">Get Started</a>
-</div>
+The AXI4 VIP is MIT licensed. Report bugs on the [issue tracker](https://github.com/kiranreddi/kvips/issues).

@@ -1,6 +1,6 @@
 ---
 layout: site
-title: KVIPS — Open SystemVerilog UVM Verification IP
+title: Open SystemVerilog UVM verification IP
 description: Open-source SystemVerilog UVM verification IP for AXI4, APB, and AHB, with Verilator CI regressions and commercial simulator run scripts.
 full_width: true
 ---
@@ -8,14 +8,13 @@ full_width: true
 <section class="hero">
   <div class="shell hero-grid">
     <div class="hero-copy">
-      <p class="eyebrow">SystemVerilog UVM · MIT licensed</p>
       <h1>Verification IP, <span>engineered in the open.</span></h1>
       <p>Reusable AXI4, APB, and AHB components with active and passive agents, protocol assertions, scoreboards, functional coverage, and example regressions.</p>
       <div class="hero-actions">
         <a class="btn btn-primary" href="{{ '/docs/getting-started/' | relative_url }}">Run the quick start</a>
         <a class="btn btn-outline" href="{{ '/vips/' | relative_url }}">Explore the VIPs</a>
       </div>
-      <div class="hero-note">Verilator regressions run in GitHub Actions on every change</div>
+      <p class="hero-note">SystemVerilog UVM, MIT licensed. Verilator regressions run in GitHub Actions on every change.</p>
     </div>
 
     <div class="signal-panel" aria-label="Protocol activity illustration">
@@ -47,8 +46,8 @@ full_width: true
 <section class="proof-strip" aria-label="Project facts">
   <div class="shell proof-grid">
     <div class="proof-item">
-      <span class="proof-kicker">Current maturity</span>
-      <strong class="proof-value">Example-tested · v0.1</strong>
+      <span class="proof-kicker">Release</span>
+      <strong class="proof-value">v0.1, early adoption</strong>
     </div>
     <div class="proof-item">
       <span class="proof-kicker">Protocol families</span>
@@ -56,7 +55,7 @@ full_width: true
     </div>
     <div class="proof-item">
       <span class="proof-kicker">Automated validation</span>
-      <strong class="proof-value">Verilator CI</strong>
+      <strong class="proof-value">Verilator CI, BK2BK and DUT</strong>
     </div>
     <div class="proof-item">
       <span class="proof-kicker">License</span>
@@ -68,28 +67,23 @@ full_width: true
 <section class="section section--white">
   <div class="shell">
     <div class="section-heading">
-      <p class="eyebrow">Verification building blocks</p>
       <h2>Everything needed to drive, observe, and check the bus.</h2>
       <p>KVIPS packages the recurring verification work around each protocol into configurable UVM components that can be adapted to your environment.</p>
     </div>
     <div class="feature-grid">
       <article class="feature-item">
-        <span class="feature-number">01 / STIMULUS</span>
         <h3>Configurable agents</h3>
         <p>Master and slave roles, active or passive operation, constrained-random sequences, timing controls, and protocol-specific knobs.</p>
       </article>
       <article class="feature-item">
-        <span class="feature-number">02 / CHECKING</span>
         <h3>Protocol-aware checks</h3>
         <p>Interface-bound SVA checkers plus transaction-level scoreboards for handshake, burst, response, and data-integrity behavior.</p>
       </article>
       <article class="feature-item">
-        <span class="feature-number">03 / OBSERVABILITY</span>
         <h3>Debug without guesswork</h3>
         <p>Passive monitors, optional transaction recording, trace controls, coverage models, and lightweight statistics where implemented.</p>
       </article>
       <article class="feature-item">
-        <span class="feature-number">04 / PORTABILITY</span>
         <h3>Vendor-neutral flows</h3>
         <p>Open SystemVerilog source, Verilator-tested examples, and run scripts for Questa, VCS, and Xcelium to validate in your own toolchain.</p>
       </article>
@@ -101,8 +95,7 @@ full_width: true
   <div class="shell">
     <div class="section-heading section-heading--row">
       <div>
-        <p class="eyebrow">Available VIPs</p>
-        <h2>Three protocols. One consistent UVM architecture.</h2>
+        <h2>Three protocols on one UVM architecture</h2>
       </div>
       <a class="text-link" href="{{ '/vips/' | relative_url }}">Compare all features</a>
     </div>
@@ -164,7 +157,6 @@ full_width: true
 <section class="section section--dark">
   <div class="shell architecture-grid">
     <div class="architecture-copy">
-      <p class="eyebrow">Consistent architecture</p>
       <h2>A familiar shape across every VIP.</h2>
       <p>Each environment uses the same core pattern, so teams can move between protocols without relearning the integration model.</p>
       <div class="architecture-points">
@@ -207,7 +199,7 @@ full_width: true
       <span class="status">Evidence first</span>
       <h3>Clear validation boundaries</h3>
       <p>KVIPS distinguishes automated CI evidence from simulator scripts supplied for local use. That makes adoption decisions easier and avoids unsupported compatibility claims.</p>
-      <a class="text-link" href="{{ '/docs/project-status/' | relative_url }}" style="color: var(--acid);">Read project status</a>
+      <a class="text-link text-link--on-dark" href="{{ '/vips/#validation-status' | relative_url }}">See validation status</a>
     </div>
     <div class="tool-list" aria-label="Simulator support matrix">
       <div class="tool-row"><strong>Verilator 5.x</strong><span class="tool-state tool-state--ci">CI regressions</span><span>Back-to-back and DUT examples run in GitHub Actions.</span></div>
@@ -221,7 +213,6 @@ full_width: true
 <section class="section section--muted">
   <div class="shell validation-grid">
     <div class="section-heading">
-      <p class="eyebrow">Fast path</p>
       <h2>One command to your first regression.</h2>
       <p>Clone the repository and use the top-level Make targets for a smoke test or the complete Verilator example suites.</p>
     </div>
@@ -243,7 +234,6 @@ make test-verilator</code></pre>
   <div class="shell">
     <div class="cta-panel">
       <div>
-        <p class="eyebrow" style="color: #4c6716;">Start verifying</p>
         <h2>Inspect the source. Run the examples. Adapt the VIP.</h2>
         <p>KVIPS is open from the protocol interface through the UVM environment, so every design decision is reviewable.</p>
       </div>
