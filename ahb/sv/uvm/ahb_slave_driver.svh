@@ -58,11 +58,10 @@ class ahb_slave_driver #(
     ahb_resp_e         resp_kind;
   } ctrl_t;
 
-  ctrl_t ctrl_pipe;   // accepted in the previous ready cycle (becomes data phase)
-  ctrl_t ctrl_data;   // currently in data phase (when valid)
+  ctrl_t ctrl_data;   // transfer in its data phase (when valid)
 
-  int unsigned stall_rem; // remaining wait-state cycles for current data beat
-  bit          resp_pending; // second cycle of a two-cycle non-OKAY response
+  int unsigned stall_rem; // wait states still to insert for the data phase
+  bit          err_first; // first cycle of a two-cycle non-OKAY response is on the bus
 
   `uvm_component_param_utils(ahb_slave_driver#(ADDR_W, DATA_W, HRESP_W, HAS_HMASTLOCK))
 
@@ -198,96 +197,100 @@ class ahb_slave_driver #(
 `endif
 
     // Defaults
-    ctrl_pipe = clear_ctrl();
     ctrl_data = clear_ctrl();
     stall_rem = 0;
-    resp_pending = 0;
-
-    vif.HREADYOUT <= 1'b1;
-    vif.HRESP     <= resp_okay();
-    vif.HRDATA    <= '0;
+    err_first = 0;
+    drive_ready_okay();
 
     @(posedge vif.HCLK);
     while (!vif.HRESETn) begin
       @(posedge vif.HCLK);
-      vif.HREADYOUT <= 1'b1;
-      vif.HRESP     <= resp_okay();
-      vif.HRDATA    <= '0;
-      ctrl_pipe = clear_ctrl();
+      drive_ready_okay();
       ctrl_data = clear_ctrl();
       stall_rem = 0;
-      resp_pending = 0;
+      err_first = 0;
     end
 
+    // Timing: every decision uses the bus values sampled at the rising edge
+    // (before this edge's updates), and every output is a nonblocking update
+    // at that edge, so it is what the master samples at the next edge.  The
+    // data phase of a transfer is the cycle after its address phase is
+    // accepted; HREADYOUT low in that cycle inserts a wait state.
     forever begin
+      bit ready;
       @(`AHB_S_EVT);
 
       if (!vif.HRESETn) begin
-        ctrl_pipe = clear_ctrl();
         ctrl_data = clear_ctrl();
         stall_rem = 0;
-        resp_pending = 0;
-        vif.HREADYOUT <= 1'b1;
-        vif.HRESP     <= resp_okay();
-        vif.HRDATA    <= '0;
+        err_first = 0;
+        drive_ready_okay();
         continue;
       end
 
-      if (ctrl_data.valid && resp_pending) begin
-        // AHB two-cycle non-OKAY response (cycle 2), then shift below.
-        vif.HREADYOUT <= 1'b1;
-        vif.HRESP     <= resp_signal(ctrl_data.resp_kind);
-        resp_pending = 0;
-      end else if (ctrl_data.valid && (stall_rem != 0)) begin
-        // Stall cycle: keep response/data stable and re-open HREADYOUT for the
-        // cycle in which the stalled data phase will complete.
-        if (stall_rem > 1) begin
-          stall_rem--;
-          vif.HREADYOUT <= 1'b0;
-        end else begin
-          stall_rem = 0;
-          vif.HREADYOUT <= 1'b1;
+      ready = (`AHB_S_CB.HREADY === 1'b1);
+
+      if (!ready) begin
+        // The data phase (ours, or another slave's) is extended.
+        if (ctrl_data.valid) begin
+          if (err_first) begin
+            // Second cycle of the two-cycle response.
+            err_first = 0;
+            vif.HREADYOUT <= 1'b1;
+            vif.HRESP     <= resp_signal(ctrl_data.resp_kind);
+          end else if (stall_rem != 0) begin
+            stall_rem--;
+            if (stall_rem == 0) drive_final_response(ctrl_data);
+          end
         end
         continue;
-      end else if (ctrl_data.valid) begin
-        if (ctrl_data.resp_kind != AHB_RESP_OKAY) begin
-          // AHB two-cycle non-OKAY response (cycle 1).
-          vif.HREADYOUT <= 1'b0;
-          vif.HRESP     <= resp_signal(ctrl_data.resp_kind);
-          vif.HRDATA    <= '0;
-          resp_pending = 1'b1;
-          continue;
-        end else if (ctrl_data.write) begin
-          write_bytes(ctrl_data.addr, ctrl_data.size, `AHB_S_CB.HWDATA);
-        end
       end
 
-      // Shift pipeline at end of ready cycle:
-      // - ctrl_pipe captures newly accepted control.
-      // - ctrl_data becomes previous ctrl_pipe.
-      ctrl_data = ctrl_pipe;
-      ctrl_pipe = sample_ctrl();
-
-      if (ctrl_data.valid && cfg.allow_wait_states) begin
-        stall_rem = (cfg.max_wait >= cfg.min_wait) ? $urandom_range(cfg.min_wait, cfg.max_wait) : cfg.min_wait;
-      end else begin
-        stall_rem = 0;
+      // HREADY high: the data phase in progress completes at this edge.
+      if (ctrl_data.valid && ctrl_data.write && (ctrl_data.resp_kind == AHB_RESP_OKAY)) begin
+        write_bytes(ctrl_data.addr, ctrl_data.size, `AHB_S_CB.HWDATA);
       end
+      ctrl_data = clear_ctrl();
 
+      // An address phase accepted at this edge starts its data phase now.
+      ctrl_data = sample_ctrl();
       if (ctrl_data.valid) begin
-        vif.HRESP <= resp_signal(ctrl_data.resp_kind);
-        if (!ctrl_data.write && (ctrl_data.resp_kind == AHB_RESP_OKAY)) begin
-          vif.HRDATA <= read_bytes(ctrl_data.addr, ctrl_data.size);
+        stall_rem = 0;
+        if (cfg.allow_wait_states) begin
+          stall_rem = (cfg.max_wait >= cfg.min_wait) ? $urandom_range(cfg.min_wait, cfg.max_wait) : cfg.min_wait;
+        end
+        if (stall_rem != 0) begin
+          vif.HREADYOUT <= 1'b0;
+          vif.HRESP     <= resp_okay();
+          vif.HRDATA    <= '0;
         end else begin
-          vif.HRDATA <= '0;
+          drive_final_response(ctrl_data);
         end
       end else begin
-        vif.HRESP  <= resp_okay();
-        vif.HRDATA <= '0;
+        drive_ready_okay();
       end
-
-      vif.HREADYOUT <= (ctrl_data.valid && (stall_rem != 0)) ? 1'b0 : 1'b1;
     end
+  endtask
+
+  // Data-phase outputs once the wait states are over: OKAY completes in this
+  // cycle; ERROR/RETRY/SPLIT starts the two-cycle response.
+  task automatic drive_final_response(ctrl_t c);
+    if (c.resp_kind == AHB_RESP_OKAY) begin
+      vif.HREADYOUT <= 1'b1;
+      vif.HRESP     <= resp_okay();
+      vif.HRDATA    <= c.write ? '0 : read_bytes(c.addr, c.size);
+    end else begin
+      vif.HREADYOUT <= 1'b0;
+      vif.HRESP     <= resp_signal(c.resp_kind);
+      vif.HRDATA    <= '0;
+      err_first = 1'b1;
+    end
+  endtask
+
+  task automatic drive_ready_okay();
+    vif.HREADYOUT <= 1'b1;
+    vif.HRESP     <= resp_okay();
+    vif.HRDATA    <= '0;
   endtask
 
 endclass

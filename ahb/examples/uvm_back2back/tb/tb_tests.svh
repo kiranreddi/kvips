@@ -278,6 +278,51 @@ class ahb_random_stress_test extends ahb_b2b_base_test;
   endtask
 endclass
 
+// Coverage closure on the portable model: directions, sizes, every burst
+// type, NONSEQ/SEQ, stalls, ERROR responses and pipelined transfers.
+class ahb_coverage_test extends ahb_b2b_base_test;
+  `uvm_component_utils(ahb_coverage_test)
+  function new(string name, uvm_component parent); super.new(name, parent); endfunction
+  virtual function void post_build_cfg();
+    m_cfg.coverage_enable = 1'b1;
+    s_cfg.allow_wait_states = 1'b1;
+    s_cfg.min_wait = 0;
+    s_cfg.max_wait = 10;
+    s_cfg.err_enable = 1'b1;
+    s_cfg.err_addr_lo = 'h0380;  // traffic stays below 1KB
+    s_cfg.err_addr_hi = 'h03FF;
+    s_cfg.err_pct = 0;  // errors only inside the window
+    uvm_config_db#(bit)::set(this, "env.sb", "enable", 1'b0);
+  endfunction
+  function void end_of_elaboration_phase(uvm_phase phase);
+    super.end_of_elaboration_phase(phase);
+    env.agents[0].monitor.kcov.goal = 100.0;
+  endfunction
+  task run_phase(uvm_phase phase);
+    ahb_sequencer#(ADDR_W, DATA_W, HRESP_W) seqr;
+    ahb_random_stress_seq#(ADDR_W, DATA_W, HRESP_W) seq;
+    phase.raise_objection(this);
+    seqr = env.get_master_sequencer(0);
+    seq = new("cov_slow");
+    seq.num_txns = 600;
+    seq.span_bytes = 4096;
+    seq.start(seqr);
+    s_cfg.max_wait = 0;
+    seq = new("cov_fast");
+    seq.num_txns = 400;
+    seq.span_bytes = 3840;
+    seq.start(seqr);
+    // Undefined-length INCR bursts: with wrapping off the master sends
+    // each WRAPx as an INCR of random length.
+    m_cfg.allow_wrap = 1'b0;
+    seq = new("cov_incr");
+    seq.num_txns = 300;
+    seq.span_bytes = 3840;
+    seq.start(seqr);
+    phase.drop_objection(this);
+  endtask
+endclass
+
 class ahb_busy_test extends ahb_b2b_base_test;
   `uvm_component_utils(ahb_busy_test)
   function new(string name, uvm_component parent); super.new(name, parent); endfunction
@@ -387,6 +432,7 @@ class ahb_full_retry_test extends ahb_b2b_base_test;
     m_cfg.mode = AHB_MODE_FULL;
     m_cfg.force_resp_enable = 1'b1;
     s_cfg.mode = AHB_MODE_FULL;
+    vif.kvips_ahb_full_en = 1'b1;  // H11: RETRY/SPLIT are legal
     s_cfg.force_resp_enable = 1'b1;
     s_cfg.force_resp = AHB_RESP_RETRY;
   endfunction
@@ -409,6 +455,7 @@ class ahb_full_split_test extends ahb_b2b_base_test;
     m_cfg.mode = AHB_MODE_FULL;
     m_cfg.force_resp_enable = 1'b1;
     s_cfg.mode = AHB_MODE_FULL;
+    vif.kvips_ahb_full_en = 1'b1;  // H11: RETRY/SPLIT are legal
     s_cfg.force_resp_enable = 1'b1;
     s_cfg.force_resp = AHB_RESP_SPLIT;
   endfunction

@@ -22,3 +22,4 @@ ahb_ral_field_test
 ahb_ral_auto_predict_test
 ahb_ral_error_status_test
 ahb_ral_wait_state_test
+ahb_coverage_test

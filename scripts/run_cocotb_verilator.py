@@ -126,9 +126,6 @@ def main() -> int:
         "UVM_USE_PROCESS_CONTAINER": True,
         "KVIPS_COCOTB_DPI": True,  # our custom DPI enabled
     }
-    if args.protocol == "ahb":
-        # Match uvm_dut Verilator timing path for the AHB master/DUT.
-        defines["KVIPS_AHB_DUT_RAW_TIMING"] = True
 
 
     build_args = [
