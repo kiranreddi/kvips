@@ -80,13 +80,12 @@ def main() -> int:
     sys.path.insert(0, str(tests_dir))
     sys.path.insert(0, str(py_path))
 
-    from cocotb.runner import Verilator
+    from cocotb_tools.runner import Verilator  # cocotb >= 2.0
 
     class KvipsVerilator(Verilator):
         """Verilator runner that avoids --public-flat-rw (breaks UVM process)."""
 
-        @staticmethod
-        def _get_define_options(defines):
+        def _get_define_options(self, defines):
             opts = []
             for name, value in defines.items():
                 if value is None or value is True or value == "":
@@ -110,7 +109,9 @@ def main() -> int:
                         # Export DPI symbols so Python ctypes can resolve them.
                         ld = cmd[i + 1]
                         if "--export-dynamic" not in ld and "-rdynamic" not in ld:
-                            ld = ld + " -Wl,--export-dynamic"
+                            # GNU ld spells it --export-dynamic; macOS ld64 only
+                            # takes -rdynamic through the compiler driver.
+                            ld = ld + (" -rdynamic" if sys.platform == "darwin" else " -Wl,--export-dynamic")
                         new_cmd.extend([tok, ld])
                         i += 2
                         continue
@@ -158,9 +159,6 @@ def main() -> int:
     if args.protocol == "apb":
         plusargs.append("+APB_PROTOCOL=APB4")
 
-    if args.testcase:
-        os.environ["TESTCASE"] = args.testcase
-
     runner.build(
         verilog_sources=sources,
         includes=includes,
@@ -180,6 +178,7 @@ def main() -> int:
     runner.test(
         hdl_toplevel=toplevel,
         test_module=test_module,
+        testcase=args.testcase,
         build_dir=str(build_dir),
         plusargs=plusargs,
         waves=args.waves,

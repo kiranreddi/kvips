@@ -24,6 +24,31 @@ All notable changes to KVIPS. Dates are release dates; the format follows
   AXI4-Lite and AXI4-Stream, checked by `scripts/check_vplan.py` in CI. The
   checker accepts a list of assertions per rule and `fail:N` for rules
   checked by procedural code through the fail hook.
+- `uvm_callback` hooks for APB, AHB and AXI4, following the AXI4-Stream
+  pattern. Masters: `pre_send` (may edit the item) and `post_send`. Slaves:
+  APB `setup_seen`/`pre_respond` (wait states, PSLVERR, read data), AHB
+  `beat_seen` (response and wait states per beat), AXI4 `pick_resp`
+  (response per AW/AR). Monitors: `observed`. Callback tests in each
+  back-to-back bench check that every hook runs and that what it chose is
+  what the monitor saw on the bus.
+- APB5 signals, off by default: `PWAKEUP`, `PAUSER`, `PWUSER`, `PRUSER`,
+  `PBUSER` (`+APB_PROTOCOL=APB5`). The master leads PSEL with PWAKEUP by
+  `wakeup_lead_cycles`; the slave echoes PWUSER as PRUSER. New rules P13
+  (PWAKEUP with PSEL, opt-in profile) and P14 (PAUSER/PWUSER stable), each
+  with a negative test, and two positive APB5 tests.
+- APB master-DUT example (`apb/examples/uvm_master_dut/`): the KVIPS slave
+  agent answers a synthesizable RTL APB master, with six tests (wait states,
+  PSEL held, PSLVERR counting, corrupted reads caught by the RTL checker,
+  random runs). Runs in the APB DUT CI job.
+- Package manifests: a FuseSoC core per VIP (`kvips:vip:<protocol>`, plus
+  `kvips:vip:common`) and a root `Bender.yml`. `scripts/check_packages.py`
+  and a CI job check that every named file exists and every VIP source is
+  packaged, and that FuseSoC lists all six cores.
+
+### Changed
+- cocotb flow moved from cocotb 1.9.2 to 2.1.0 (`cocotb_tools.runner`,
+  `Timer(..., unit=)`), which also works on Python 3.13 and newer. The run
+  scripts upgrade an existing `.venv-cocotb` made with 1.x.
 
 ### Fixed
 - AHB: the Verilator code paths of the master, slave, monitor and example

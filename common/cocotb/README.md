@@ -29,13 +29,14 @@ that serves Python opcodes by starting the real VIP sequences/drivers.
 # one-time
 python3 -m venv .venv-cocotb
 source .venv-cocotb/bin/activate
-pip install 'cocotb==1.9.2'
+pip install 'cocotb==2.1.0'
 # Verilator 5.048+ on PATH (CI builds the pinned release)
 
 python3 scripts/run_cocotb_verilator.py --protocol apb   # or axi4 / ahb
 ```
 
-DPI is linked automatically (`KVIPS_COCOTB_DPI`) with `-Wl,--export-dynamic` so
+DPI is linked automatically (`KVIPS_COCOTB_DPI`) with `-Wl,--export-dynamic`
+(`-rdynamic` on macOS) so
 Python `ctypes` can resolve `kvips_dpi_*` symbols in-process.
 
 ## Sequence surface

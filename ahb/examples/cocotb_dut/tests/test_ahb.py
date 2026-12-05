@@ -93,7 +93,7 @@ async def test_ahb_dpi_monitor_path(dut):
         got, _ = await ahb.read(addr)
         assert got == data
 
-    await Timer(100, units="ns")
+    await Timer(100, unit="ns")
     after = mon.total()
     events = mon.drain()
     assert after >= before + 16, f"DPI total did not advance: before={before} after={after}"
