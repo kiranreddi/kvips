@@ -28,15 +28,15 @@ All notable changes to KVIPS. Dates are release dates; the format follows
   CI pin.
 - `scripts/kvips_txview.py`: decodes APB, AHB and AXI4 transactions from a VCD
   (text, CSV, JSON or an HTML page with a timeline). Tested on synthetic dumps
-  and on real Verilator dumps whose counts match the UVM scoreboard. CI job
-  `Transaction Viewer Tests`.
+  and on real Verilator dumps whose counts match the UVM scoreboard. Runs in the
+  `Script Checks` CI job.
 - AXI4 system scoreboard (`axi4_sys_scoreboard`) for an interconnect with N
   managers and M subordinates: checks routing against an address map, payload
   and response integrity, ID extension, lost or invented transactions, and
   exclusive access across managers. Example bench
   `axi4/examples/uvm_interconnect/` with an RTL 2x2 crossbar, four positive
-  tests, and seven negative tests (six crossbar faults and one checker-level
-  test of the exclusive model). Runs in the AXI4 DUT CI job.
+  tests, and eight negative tests (six crossbar faults and two checker-level
+  tests: the exclusive model, and burst decoding at the edge of a region). Runs in the AXI4 DUT CI job.
 
 ### Changed
 - Version references that had fallen behind now say Verilator 5.054, the CI

@@ -35,10 +35,14 @@ jobs:
         uses: actions/checkout@v7
 
       - name: Install Sentinel DV (for the integration tests)
-        run: python3 -m pip install "sentinel-dv==2.3.1"
+        run: |
+          python3 -m venv .sdv
+          .sdv/bin/pip install "sentinel-dv==2.3.1"
 
       - name: Verilator and cocotb versions agree everywhere
         run: python3 scripts/check_versions.py
 
-      - name: Script tests
-        run: python3 -W error -m unittest discover -s scripts -p 'test_*.py' -v
+      - name: Script tests (the Sentinel DV tests must run, not skip)
+        env:
+          KVIPS_REQUIRE_SENTINEL: "1"
+        run: .sdv/bin/python -W error -m unittest discover -s scripts -p 'test_*.py' -v

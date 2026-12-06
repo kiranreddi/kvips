@@ -61,6 +61,11 @@ def suite_name(bench):
     return "kvips_%s_%s" % (parts[0], parts[-1])
 
 
+def first_build_failed(runs, proc):
+    """True if nothing has run yet, so a missing record means the build itself failed."""
+    return not runs
+
+
 def main(argv=None):
     argv = list(sys.argv[1:] if argv is None else argv)
     extra = []
@@ -105,7 +110,7 @@ def main(argv=None):
     os.makedirs(dest, exist_ok=True)
     simout = os.path.join(bench_dir, "sim", "out", "verilator")
 
-    runs, first = [], True
+    runs, first, last_man = [], True, None
     for test in tests:
         for seed in seeds:
             env = dict(os.environ)
@@ -114,13 +119,26 @@ def main(argv=None):
             first = False
             cmd = [runner, "+UVM_TESTNAME=" + test] + extra
             print("== %s seed %d" % (test, seed), flush=True)
-            p = subprocess.run(cmd, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
             man_src, log_src = os.path.join(simout, "run.json"), os.path.join(simout, "run.log")
-            if not (os.path.exists(man_src) and os.path.exists(log_src)):
-                print(p.stdout[-2000:], file=sys.stderr)
-                print("run left no log or record (build failed?)", file=sys.stderr)
-                return 3
+            for stale in (man_src, log_src):       # never pick up the previous run's files
+                if os.path.exists(stale):
+                    os.remove(stale)
+            p = subprocess.run(cmd, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
             stem = "%s.seed%d" % (test, seed)
+            if not (os.path.exists(man_src) and os.path.exists(log_src)):
+                # The run died before it could write anything (a failed build, a launch error).
+                # Record it as failed and go on, so the rest of the regression is not lost.
+                if first_build_failed(runs, p):
+                    print(p.stdout[-2000:], file=sys.stderr)
+                    print("the first run left no log or record: the build probably failed", file=sys.stderr)
+                    return 3
+                now = km.now_iso()
+                with open(os.path.join(dest, stem + ".log"), "w") as f:
+                    f.write("Date: %s\nKVIPS run: +UVM_TESTNAME=%s seed=%d\n%s\nFINAL RESULT: FAIL\n" % (now, test, seed, p.stdout[-4000:]))
+                runs.append({"test": test, "seed": seed, "result": "fail", "reason": ["no_record"], "log": stem + ".log",
+                             "record": None, "started_at": now, "finished_at": now})
+                print("   FAIL no_record", flush=True)
+                continue
             shutil.copyfile(log_src, os.path.join(dest, stem + ".log"))
             # Readers that have no better clock use the file's modification time,
             # so make it the time the run finished, not the time it was copied.
@@ -132,6 +150,7 @@ def main(argv=None):
             with open(os.path.join(dest, stem + ".run.json"), "w") as f:
                 json.dump(man, f, indent=2)
                 f.write("\n")
+            last_man = man
             runs.append({"test": test, "seed": seed, "result": man["result"], "reason": man["result_reason"],
                          "log": stem + ".log", "record": stem + ".run.json",
                          "started_at": man["started_at"], "finished_at": man["finished_at"]})
@@ -142,7 +161,8 @@ def main(argv=None):
     summary = {
         "schema": "kvips.regression/1", "regression_id": reg_id, "suite": suite, "build": int(build),
         "bench": a.bench, "extra_plusargs": extra, "started_at": started, "finished_at": km.now_iso(t_end),
-        "duration_s": int(t_end - t_start), "simulator": man["simulator"], "git": man["git"],
+        "duration_s": int(t_end - t_start), "simulator": last_man["simulator"] if last_man else None,
+        "git": last_man["git"] if last_man else None,
         "runs": runs,
         "summary": {"total": len(runs), "passed": len(runs) - len(failing), "failed": len(failing), "failing": failing},
     }

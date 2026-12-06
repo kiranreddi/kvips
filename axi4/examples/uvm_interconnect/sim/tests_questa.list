@@ -9,3 +9,4 @@ axi4_ic_neg_id_test
 axi4_ic_neg_resp_test
 axi4_ic_neg_swallow_test
 axi4_ic_neg_exclusive_model_test
+axi4_ic_decode_edge_test

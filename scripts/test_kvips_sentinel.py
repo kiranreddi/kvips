@@ -43,6 +43,7 @@ echo "UVM_WARNING :    0"
 echo "UVM_ERROR :    $errs"
 echo "UVM_FATAL :    0"
 echo "- Verilator: \\$finish at 5us"
+exit "${FAKE_RC:-0}"
 """
 
 
@@ -57,6 +58,7 @@ def make_root(tmp, tests=("alpha_test", "beta_test")):
     run = os.path.join(bench, "run_verilator.sh")
     with open(run, "w") as f:
         f.write('#!/usr/bin/env bash\nset -euo pipefail\nOUT="%s/out/verilator"\nsource "%s/kvips-run.sh"\n'
+                'if [ "${KVIPS_SEED:-}" = "${FAKE_DIE_SEED:-0}" ]; then echo "launch failed"; exit 1; fi\n'
                 'kvips_exec "%s" "${OUT}" "$@"\n' % (bench, HERE, sim))
     os.chmod(run, 0o755)
     with open(os.path.join(bench, "tests_questa.list"), "w") as f:
@@ -64,11 +66,15 @@ def make_root(tmp, tests=("alpha_test", "beta_test")):
     return root
 
 
-def run_bundle(root, out, *args, bad_seed=None):
+def run_bundle(root, out, *args, bad_seed=None, die_seed=None, rc=None):
     env = dict(os.environ, KVIPS_ROOT=root)
     env.pop("KVIPS_SEED", None)
     if bad_seed:
         env["FAKE_BAD_SEED"] = str(bad_seed)
+    if die_seed:
+        env["FAKE_DIE_SEED"] = str(die_seed)
+    if rc:
+        env["FAKE_RC"] = str(rc)
     return subprocess.run([sys.executable, os.path.join(HERE, "kvips_regress_bundle.py"),
                            "--bench", "proto/examples/uvm_demo", "--out", out] + list(args),
                           capture_output=True, text=True, env=env)
@@ -148,10 +154,39 @@ class BundleTests(unittest.TestCase):
                            capture_output=True, text=True, env=dict(os.environ, KVIPS_ROOT=self.root))
         self.assertEqual(p.returncode, 2)
 
+    def test_a_run_that_leaves_nothing_is_recorded_as_failed_and_the_rest_go_on(self):
+        p = run_bundle(self.root, self.out, "--seeds", "1-3", "--build", "7", "--tests", "alpha_test", "--allow-failures", die_seed=2)
+        self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
+        with open(os.path.join(self.dest(), "regression.json")) as f:
+            reg = json.load(f)
+        self.assertEqual([(r["seed"], r["result"]) for r in reg["runs"]], [(1, "pass"), (2, "fail"), (3, "pass")])
+        self.assertEqual(reg["runs"][1]["reason"], ["no_record"])
+        self.assertIsNone(reg["runs"][1]["record"])
+        self.assertTrue(os.path.exists(os.path.join(self.dest(), "alpha_test.seed2.log")))
+
+    def test_a_dead_first_run_means_the_build_failed_and_stops(self):
+        p = run_bundle(self.root, self.out, "--seeds", "1-3", "--build", "7", "--tests", "alpha_test", die_seed=1)
+        self.assertEqual(p.returncode, 3)
+        self.assertIn("build probably failed", p.stderr)
+
+    def test_a_stale_record_from_the_last_run_is_never_reused(self):
+        # seed 1 runs and leaves run.json; seed 2 dies. Seed 2 must not inherit seed 1's record.
+        run_bundle(self.root, self.out, "--seeds", "1-2", "--build", "7", "--tests", "alpha_test", "--allow-failures", die_seed=2)
+        with open(os.path.join(self.dest(), "regression.json")) as f:
+            reg = json.load(f)
+        self.assertEqual(reg["runs"][1]["result"], "fail")
+        self.assertFalse(os.path.exists(os.path.join(self.dest(), "alpha_test.seed2.run.json")))
+
     def test_extra_plusargs_reach_every_run(self):
         run_bundle(self.root, self.out, "--seeds", "1", "--build", "7", "--tests", "alpha_test", "--", "+MY_FLAG=1")
         with open(os.path.join(self.dest(), "regression.json")) as f:
             self.assertEqual(json.load(f)["extra_plusargs"], ["+MY_FLAG=1"])
+
+
+class SentinelInstalled(unittest.TestCase):
+    @unittest.skipUnless(os.environ.get("KVIPS_REQUIRE_SENTINEL"), "only checked where Sentinel DV is required (CI)")
+    def test_sentinel_is_installed_where_required(self):
+        self.assertTrue(HAVE_SENTINEL, "KVIPS_REQUIRE_SENTINEL is set but sentinel-dv is not installed: the integration tests would skip")
 
 
 @unittest.skipUnless(HAVE_SENTINEL, "sentinel-dv is not installed")
@@ -205,6 +240,27 @@ class SentinelTests(unittest.TestCase):
             man["result"] = "pass"
             with open(path, "w") as f:
                 json.dump(man, f)
+
+    def test_triage_survives_a_failed_run_with_no_failure_events(self):
+        # The simulator crashes (exit 134) without a UVM error: the record says fail,
+        # Sentinel DV has a failed test with no failure rows.
+        with tempfile.TemporaryDirectory() as tmp:
+            root = make_root(tmp, tests=("crash_test",))
+            out = os.path.join(tmp, "bundle")
+            p = run_bundle(root, out, "--seeds", "1", "--build", "5", "--allow-failures", rc=134)
+            self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
+            with contextlib.redirect_stdout(io.StringIO()):
+                self.assertEqual(ks.do_index(out), 0)
+            res = ks.triage(out)                         # must not raise
+            buf = io.StringIO()
+            with contextlib.redirect_stdout(buf):
+                ks.main(["triage", out])
+            _, _, problems, _ = ks.verify(out)
+            if res:                                      # Sentinel marked it failed: no failure events, no crash
+                self.assertEqual(res[0]["failures"], 0)
+                self.assertIn("no failure events", buf.getvalue())
+            else:                                        # Sentinel saw it as passed: verify must say so
+                self.assertTrue(any("Sentinel says pass" in x for x in problems), problems)
 
     def test_a_stale_index_is_not_reused(self):
         db = os.path.join(self.out, "index.db")

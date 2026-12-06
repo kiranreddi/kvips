@@ -141,10 +141,27 @@ class axi4_sys_scoreboard #(
     return (longint'(t.len) + 1) * (longint'(1) << t.size);
   endfunction
 
+  // The bytes a burst can touch.  INCR runs upward from the address, FIXED stays
+  // on one beat, and WRAP stays inside the aligned container that holds the
+  // address (so a legal burst near the top of a region is not out of it).
+  function automatic void burst_range(item_t t, output longint unsigned lo, output longint unsigned hi);
+    longint unsigned beat  = longint'(1) << t.size;
+    longint unsigned total = span_bytes(t);
+    lo = longint'(t.addr);
+    case (t.burst)
+      AXI4_BURST_FIXED: hi = lo + beat - 1;
+      AXI4_BURST_WRAP: begin
+        lo = (lo / total) * total;
+        hi = lo + total - 1;
+      end
+      default: hi = lo + total - 1;
+    endcase
+  endfunction
+
   // Subordinate that owns the whole burst, -1 if none (or it straddles two).
   function automatic int decode(item_t t);
-    longint unsigned lo = longint'(t.addr);
-    longint unsigned hi = lo + span_bytes(t) - 1;
+    longint unsigned lo, hi;
+    burst_range(t, lo, hi);
     foreach (regions[i]) begin
       if ((lo >= regions[i].base) && (lo < regions[i].base + regions[i].size)) begin
         return (hi < regions[i].base + regions[i].size) ? int'(regions[i].sub) : -1;
@@ -258,8 +275,13 @@ class axi4_sys_scoreboard #(
     if (excl_check) check_exclusive(s);
   endfunction
 
-  // Exclusive model.  It runs on the subordinate side, in the order the
-  // subordinate completed things.
+  // Exclusive model.  It runs on the subordinate-side item of each pair, at the
+  // moment the pair is matched, so it assumes that pairs complete in the order
+  // the subordinate served them.  That holds for an in-order interconnect (the
+  // example crossbar serves one transaction at a time).  An interconnect that
+  // lets a manager's exclusive store and another manager's write to the same
+  // address overtake each other on the manager side needs the model fed from
+  // the subordinate monitors directly.
   function bit excl_legal(item_t t);
     longint unsigned total = span_bytes(t);
     if (total > longint'(excl_max_bytes)) return 1'b0;

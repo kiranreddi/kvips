@@ -386,4 +386,46 @@ package tb_pkg;
     endfunction
   endclass
 
+  // Burst shapes at the edge of a region, fed to the scoreboard directly.  A
+  // WRAP or FIXED burst near the top of a region is inside it even though
+  // addr + total bytes is not, and an INCR burst that runs out of the region is
+  // not.
+  class axi4_ic_decode_edge_test extends axi4_ic_base_test;
+    `uvm_component_utils(axi4_ic_decode_edge_test)
+    function new(string name, uvm_component parent); super.new(name, parent); expect_errors = 1'b1; endfunction
+
+    function void feed(item_t mi, int unsigned sub);
+      item_t si = new("s_side");
+      si.copy(mi);
+      si.id = {1'b0, mi.id[2:0]};
+      ssb.on_item(1'b1, 0, mi);
+      ssb.on_item(1'b0, sub, si);
+    endfunction
+
+    function item_t shape(axi4_burst_e b, logic [ADDR_W-1:0] a, int unsigned len);
+      item_t it = mk(1'b0, 1'b0, 4'd1, a);
+      it.burst = b;
+      it.len = len[7:0];
+      it.allocate_payload();
+      return it;
+    endfunction
+
+    task run_phase(uvm_phase phase);
+      phase.raise_objection(this);
+      // Subordinate 0 is 0x0000-0xFFFF; 8-byte beats.
+      feed(shape(AXI4_BURST_WRAP, 32'h0000_FFF8, 3), 0);    // container 0xFFE0-0xFFFF
+      feed(shape(AXI4_BURST_FIXED, 32'h0000_FFF8, 15), 0);  // one beat, at the top
+      feed(shape(AXI4_BURST_INCR, 32'h0000_FFE0, 3), 0);    // exactly to the end
+      feed(shape(AXI4_BURST_INCR, 32'h0000_FFF8, 3), 0);    // runs out: unmapped
+      phase.drop_objection(this);
+    endtask
+    function void check_phase(uvm_phase phase);
+      super.check_phase(phase);
+      if (ssb.err_cnt[AXI4_SYS_ERR_UNMAPPED] != 1)
+        `uvm_error("IC", $sformatf("expected exactly the INCR burst to be unmapped, got %0d unmapped errors", ssb.err_cnt[AXI4_SYS_ERR_UNMAPPED]))
+      if (ssb.err_cnt[AXI4_SYS_ERR_ROUTE] != 0)
+        `uvm_error("IC", $sformatf("a legal burst was routed wrongly (%0d route errors)", ssb.err_cnt[AXI4_SYS_ERR_ROUTE]))
+    endfunction
+  endclass
+
 endpackage

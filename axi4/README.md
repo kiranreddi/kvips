@@ -135,7 +135,7 @@ a manager issued with the one that came out of the interconnect. It checks:
 | response | changed write response, read data or read response |
 | ID | an ID towards the subordinate that is not `{manager index, manager ID}` |
 | lost | a transaction that never came out, or came out without being issued |
-| exclusive | an exclusive store that returns EXOKAY (or OKAY) when the reservation did not (or did) survive other managers' writes |
+| exclusive | an exclusive store that returns EXOKAY (or OKAY) when the reservation did not (or did) survive other managers' writes (assumes the interconnect completes transactions in the order its subordinates served them) |
 
 The scoreboard is not tied to this crossbar: give it an address map
 (`add_region`), the manager and subordinate counts, and connect each monitor to
@@ -155,6 +155,7 @@ use the scoreboard and is not a performance model.
 | `axi4_ic_neg_id_test` | crossbar does not extend the ID: ID errors only |
 | `axi4_ic_neg_resp_test` | crossbar turns OKAY into SLVERR: response errors only |
 | `axi4_ic_neg_swallow_test` | crossbar swallows writes: lost-transaction errors |
+| `axi4_ic_decode_edge_test` | WRAP and FIXED bursts at the top of a region are routed correctly and an INCR burst that runs out of it is reported unmapped (fed to the scoreboard directly) |
 | `axi4_ic_neg_exclusive_model_test` | a subordinate that says EXOKAY after another manager's write (fed to the scoreboard directly): exclusive error |
 
 ```bash

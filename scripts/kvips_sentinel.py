@@ -91,6 +91,10 @@ def load_records(d):
         reg = json.load(f)
     recs = []
     for r in reg["runs"]:
+        if r["record"] is None:            # the run left no record; use the summary's entry
+            recs.append({"test": r["test"], "seed": r["seed"], "result": r["result"], "result_reason": r["reason"],
+                         "started_at": r["started_at"], "finished_at": r["finished_at"]})
+            continue
         with open(os.path.join(d, r["record"])) as f:
             recs.append(json.load(f))
     return reg, recs
@@ -166,7 +170,7 @@ def triage(bundle):
                     "first_failure": first[0] if first else None,
                     "component": first[1] if first else None,
                     "log": first[3] if first else None,
-                    "lines": [first[4], rows[-1][5]] if first else None})
+                    "lines": [first[4], rows[-1][5]] if (first and first[4] is not None) else None})
     return out
 
 
@@ -186,8 +190,14 @@ def main(argv=None):
             print(json.dumps(res, indent=1))
         else:
             for r in res:
+                if r["failures"] == 0:
+                    print("FAIL %s seed %s: Sentinel DV recorded no failure events (see the run record's result_reason)" % (r["test"], r["seed"]))
+                    continue
                 print("FAIL %s seed %s: %d failures; first: %s" % (r["test"], r["seed"], r["failures"], r["first_failure"]))
-                print("     evidence: %s lines %s-%s" % (r["log"], r["lines"][0], r["lines"][1]))
+                if r["log"] and r["lines"]:
+                    print("     evidence: %s lines %s-%s" % (r["log"], r["lines"][0], r["lines"][1]))
+                else:
+                    print("     evidence: no log lines recorded")
             if not res:
                 print("no failing runs")
         return 0

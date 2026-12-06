@@ -153,6 +153,24 @@ class SyntheticTests(unittest.TestCase):
         with open(c) as f:
             self.assertEqual(len(f.read().strip().splitlines()), 2)   # header + 1 row
 
+    def test_several_matching_scopes_are_reported_not_hidden(self):
+        sigs = {"PSEL": (1, [0, 1, 1]), "PENABLE": (1, [0, 0, 1]), "PWRITE": (1, [0, 1, 1]),
+                "PADDR": (16, [0, 8, 8]), "PWDATA": (32, [0, 5, 5]), "PRDATA": (32, [0, 0, 0]), "PREADY": (1, [1, 1, 1])}
+        make_vcd(self.p, "tb.a", "PCLK", sigs, 3)
+        with open(self.p) as f:
+            one = f.read()
+        head, _, rest = one.partition("$enddefinitions $end\n")
+        scope2 = head.split("$scope", 1)[1]
+        # a second copy of the same signals in another scope, with its own ids
+        two = head.replace("tb.a", "tb.a") + "$scope" + scope2.replace("tb.a", "tb.b").replace("$var wire", "$var wire")
+        import subprocess
+        with open(self.p, "w") as f:
+            f.write(two + "$enddefinitions $end\n" + rest)
+        p = subprocess.run([sys.executable, os.path.join(HERE, "kvips_txview.py"), self.p, "--quiet"], capture_output=True, text=True)
+        self.assertEqual(p.returncode, 0, p.stderr)
+        self.assertIn("2 scopes have the full apb signal set", p.stderr)
+        self.assertIn("--scope", p.stderr)
+
     def test_no_known_protocol_is_an_error(self):
         make_vcd(self.p, "tb.x", "clk", {"foo": (1, [0, 1])}, 2)
         with self.assertRaises(SystemExit):

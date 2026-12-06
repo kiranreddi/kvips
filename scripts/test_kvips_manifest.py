@@ -69,6 +69,49 @@ class ParseTests(unittest.TestCase):
                 km.valid_seed(bad)
 
 
+class CocotbHelperTests(unittest.TestCase):
+    def setUp(self):
+        import run_cocotb_verilator as rc
+        self.rc = rc
+        self.tmp = tempfile.TemporaryDirectory()
+        self.old = os.environ.get("KVIPS_VERILATOR_BIN")
+
+    def tearDown(self):
+        if self.old is None:
+            os.environ.pop("KVIPS_VERILATOR_BIN", None)
+        else:
+            os.environ["KVIPS_VERILATOR_BIN"] = self.old
+        self.tmp.cleanup()
+
+    def test_verilator_bin_may_be_a_directory_or_the_executable(self):
+        d = os.path.join(self.tmp.name, "bin")
+        os.makedirs(d)
+        exe = os.path.join(d, "verilator")
+        open(exe, "w").close()
+        os.environ["KVIPS_VERILATOR_BIN"] = d
+        self.assertEqual(str(self.rc.find_verilator_bin()), d)
+        os.environ["KVIPS_VERILATOR_BIN"] = exe
+        self.assertEqual(str(self.rc.find_verilator_bin()), d)
+
+    def test_a_bad_verilator_bin_is_reported_not_ignored(self):
+        os.environ["KVIPS_VERILATOR_BIN"] = os.path.join(self.tmp.name, "nowhere")
+        import contextlib
+        import io
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err):
+            self.assertIsNone(self.rc.find_verilator_bin())
+        self.assertIn("neither a directory nor a file", err.getvalue())
+
+    def test_results_are_read_from_cocotb_xml(self):
+        x = os.path.join(self.tmp.name, "results.xml")
+        with open(x, "w") as f:
+            f.write('<testsuites><testsuite><testcase name="a"/><testcase name="b"><failure/></testcase>'
+                    '<testcase name="c"><skipped/></testcase></testsuite></testsuites>')
+        r = self.rc.read_results(__import__("pathlib").Path(x))
+        self.assertEqual([t["result"] for t in r["tests"]], ["pass", "fail", "skip"])
+        self.assertEqual(r["failed"], 1)
+
+
 FAKE_SIM = """#!/usr/bin/env bash
 # fake simulator: prints its arguments, then a UVM summary chosen by FAKE_ERRORS
 echo "ARGS: $*"

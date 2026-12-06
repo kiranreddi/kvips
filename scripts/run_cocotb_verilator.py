@@ -14,10 +14,18 @@ import kvips_manifest as km  # noqa: E402
 
 
 def find_verilator_bin() -> Path | None:
-    """KVIPS_VERILATOR_BIN, else the newest /opt/verilator-*/bin, else None (use PATH)."""
+    """KVIPS_VERILATOR_BIN (a bin directory or the executable), else the newest
+    /opt/verilator-*/bin, else None (use PATH)."""
     env = os.environ.get("KVIPS_VERILATOR_BIN")
     if env:
-        return Path(env)
+        p = Path(env)
+        # Either the bin directory or the verilator executable itself.
+        if p.is_dir():
+            return p
+        if p.is_file():
+            return p.parent
+        print(f"kvips: KVIPS_VERILATOR_BIN={env} is neither a directory nor a file; using PATH", file=sys.stderr)
+        return None
 
     def key(p: Path):
         try:
@@ -93,9 +101,12 @@ def main() -> int:
     ap.add_argument("--testcase", default=None, help="Optional single cocotb test name")
     ap.add_argument("--jobs", type=int, default=max(1, (os.cpu_count() or 2) // 2))
     ap.add_argument("--waves", action="store_true")
-    ap.add_argument("--seed", default=os.environ.get("KVIPS_SEED", ""),
+    ap.add_argument("--seed", default=None,
                     help="random seed for cocotb and Verilator (default: KVIPS_SEED, else the tools' own)")
     args = ap.parse_args()
+    seed_source = "arg" if args.seed is not None else ("env" if os.environ.get("KVIPS_SEED") else "default")
+    if args.seed is None:
+        args.seed = os.environ.get("KVIPS_SEED", "")
     seed = None
     if args.seed:
         try:
@@ -259,8 +270,7 @@ def main() -> int:
         "test": test_module,
         "bench": f"{args.protocol}/examples/cocotb_dut",
         "seed": seed,
-        "seed_source": ("env" if (args.seed == os.environ.get("KVIPS_SEED", "") and "--seed" not in sys.argv) else "arg")
-        if args.seed else "default",
+        "seed_source": seed_source,
         "result": "pass" if ok else "fail",
         "started_at": started_t,
         "finished_at": km.now_iso(),

@@ -92,13 +92,12 @@ module axi4_xbar_2x2 #(
   wire r_hs = rd_on && sr_valid && mr_ready;
 
   // fault 6: a one-cycle-late B once W has been accepted
-  logic w_done;
   wire  gm_wvalid = gm ? m1.wvalid : m0.wvalid;
   wire  gm_wlast  = gm ? m1.wlast  : m0.wlast;
   always_ff @(posedge aclk or negedge areset_n) begin
-    if (!areset_n) begin swallow_b <= 1'b0; w_done <= 1'b0; end
+    if (!areset_n) begin swallow_b <= 1'b0; end
     else begin
-      if (state == S_IDLE) begin swallow_b <= 1'b0; w_done <= 1'b0; end
+      if (state == S_IDLE) begin swallow_b <= 1'b0; end
       else if (swallow && gm_wvalid && gm_wlast && wr_on) swallow_b <= 1'b1;
     end
   end
@@ -135,8 +134,8 @@ module axi4_xbar_2x2 #(
   assign s1.awregion = (gm ? m1.awregion : m0.awregion);
   assign s1.awuser = (gm ? m1.awuser : m0.awuser);
   assign s1.awid = (fault == 4) ? (gm ? m1.awid : m0.awid) : {gm, aw_id_m[2:0]};
-  assign m0.awready = wr_on && (gm == 1'b0) && (aw_r_s || (swallow && 1));
-  assign m1.awready = wr_on && (gm == 1'b1) && (aw_r_s || (swallow && 1));
+  assign m0.awready = wr_on && (gm == 1'b0) && (aw_r_s || swallow);
+  assign m1.awready = wr_on && (gm == 1'b1) && (aw_r_s || swallow);
   // ---- AR ----
   wire ar_v_m = (gm ? m1.arvalid : m0.arvalid);
   wire ar_r_s = (gs ? s1.arready : s0.arready);
@@ -164,8 +163,8 @@ module axi4_xbar_2x2 #(
   assign s1.arregion = (gm ? m1.arregion : m0.arregion);
   assign s1.aruser = (gm ? m1.aruser : m0.aruser);
   assign s1.arid = (fault == 4) ? (gm ? m1.arid : m0.arid) : {gm, ar_id_m[2:0]};
-  assign m0.arready = rd_on && (gm == 1'b0) && (ar_r_s || (swallow && 0));
-  assign m1.arready = rd_on && (gm == 1'b1) && (ar_r_s || (swallow && 0));
+  assign m0.arready = rd_on && (gm == 1'b0) && ar_r_s;
+  assign m1.arready = rd_on && (gm == 1'b1) && ar_r_s;
   // ---- W ----
   wire w_r_s = (gs ? s1.wready : s0.wready);
   assign s0.wvalid = wr_on && (gs == 1'b0) && (gm ? m1.wvalid : m0.wvalid) && !swallow;
@@ -206,5 +205,14 @@ module axi4_xbar_2x2 #(
   assign m1.ruser = gs ? s1.ruser : s0.ruser;
   assign s0.rready = rd_on && (gs == 1'b0) && (gm ? m1.rready : m0.rready);
   assign s1.rready = rd_on && (gs == 1'b1) && (gm ? m1.rready : m0.rready);
+
+
+  // The top ID bit is the manager index towards the subordinates, so a manager
+  // must not use it (see the header).
+  always @(posedge aclk) begin
+    if (areset_n && ((m0.awvalid && m0.awid[3]) || (m0.arvalid && m0.arid[3]) ||
+                     (m1.awvalid && m1.awid[3]) || (m1.arvalid && m1.arid[3])))
+      $error("axi4_xbar_2x2: a manager used an ID with the top bit set");
+  end
 
 endmodule

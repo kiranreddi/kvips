@@ -95,17 +95,18 @@ class Vcd:
                 # $dumpvars etc. are ignored
 
 
-def pick_scope(vcd, protocol, wanted_scope=None):
-    """The scope holding the complete signal set of the protocol."""
+def matching_scopes(vcd, protocol, wanted_scope=None):
     need = PROTOCOL_SIGNALS[protocol]
-    best = None
-    for path, sigs in vcd.scopes.items():
-        if wanted_scope and path != wanted_scope and not path.endswith("." + wanted_scope):
-            continue
-        if all(n in sigs for n in need):
-            if best is None or len(path) < len(best):
-                best = path
-    return best
+    return [path for path, sigs in vcd.scopes.items()
+            if (not wanted_scope or path == wanted_scope or path.endswith("." + wanted_scope))
+            and all(n in sigs for n in need)]
+
+
+def pick_scope(vcd, protocol, wanted_scope=None):
+    """The scope holding the complete signal set of the protocol (the shortest
+    path if several do; the caller can warn, see matching_scopes)."""
+    hits = matching_scopes(vcd, protocol, wanted_scope)
+    return min(hits, key=len) if hits else None
 
 
 def detect_protocol(vcd):
@@ -286,6 +287,10 @@ def decode(path, protocol="auto", scope=None):
     sc = pick_scope(vcd, protocol, scope)
     if sc is None:
         raise SystemExit("no scope with the complete %s signal set (try --scope)" % protocol)
+    hits = matching_scopes(vcd, protocol, scope)
+    if len(hits) > 1:
+        print("kvips_txview: %d scopes have the full %s signal set (%s); showing %s. Use --scope to choose."
+              % (len(hits), protocol, ", ".join(sorted(hits)), sc), file=sys.stderr)
     txs, sampler = DECODERS[protocol](vcd, sc)
     return vcd, protocol, sc, txs, sampler
 
