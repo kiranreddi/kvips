@@ -30,7 +30,7 @@ that serves Python opcodes by starting the real VIP sequences/drivers.
 python3 -m venv .venv-cocotb
 source .venv-cocotb/bin/activate
 pip install 'cocotb==2.1.0'
-# Verilator 5.048+ on PATH (CI builds the pinned release)
+# Verilator 5.054+ on PATH (CI builds the pinned release)
 
 python3 scripts/run_cocotb_verilator.py --protocol apb   # or axi4 / ahb
 ```
