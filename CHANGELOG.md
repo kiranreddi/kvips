@@ -44,6 +44,12 @@ All notable changes to KVIPS. Dates are release dates; the format follows
   getting-started. The cocotb run scripts no longer hard-code
   `/opt/verilator-5.048`; they use `KVIPS_VERILATOR_BIN` or the newest
   `/opt/verilator-*`.
+- Known issue fixed by upgrading: with Verilator 5.048 on macOS arm64, some
+  AHB negative tests (`ahb_neg_h3_err_first_extend_test`,
+  `ahb_neg_h4_err_single_cycle_test`) crash at startup in 20 to 30% of runs, on
+  `main` too. Built from source, Verilator 5.054 did not crash in 30 runs of each
+  and the AHB and AXI4 back-to-back benches passed in full (41 and 67 tests).
+  The CI pin is 5.054; a Mac with an older Homebrew Verilator should upgrade.
 - The per-bench `run_verilator.sh` scripts launch the simulator through one
   shared function (`scripts/kvips-run.sh`); the simulator, its arguments and
   its exit status are unchanged. Its stderr is now captured in `run.log` too
