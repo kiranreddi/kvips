@@ -4,7 +4,7 @@
 repos:
   # Verilator linting for SystemVerilog
   - repo: https://github.com/verilator/verilator
-    rev: v5.048
+    rev: v5.054
     hooks:
       - id: verilator
         name: Verilator Lint

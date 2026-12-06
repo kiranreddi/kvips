@@ -6,6 +6,26 @@ All notable changes to KVIPS. Dates are release dates; the format follows
 ## [Unreleased]
 
 ### Added
+- Seeds and run records. Every simulation started through a bench's
+  `run_verilator.sh` can be given a seed (`KVIPS_SEED=N` or
+  `+verilator+seed+N`, 1 to 2147483647, anything else is rejected) and writes a
+  run record (`run.json`, schema `kvips.run/1`: test, seed, result, start and
+  finish time, simulator version, git commit) and a log header and footer
+  (`Date:`, `Simulation seed:`, `FINAL RESULT:`). cocotb runs take the same seed
+  and record the cocotb and Verilator versions. See `docs/regression-manifest.md`.
+- `scripts/kvips_regress_bundle.py` runs a bench over tests and seeds and
+  collects logs, run records and a `regression.json` summary in one folder.
+- Sentinel DV integration: `scripts/kvips_sentinel.py` indexes a regression
+  bundle with Sentinel DV, checks the index against the run records, and names
+  failing seeds with their evidence. The bundle works with the published
+  `sentinel-dv` 2.3.1 unchanged. Run times are only right in builds that read the
+  log's `Date:` line; the published 2.3.1 uses the index time and `verify`
+  warns about it. A planted-fault option in the interconnect bench
+  (`+KVIPS_IC_FAULT_AT_SEED=N`) gives a regression with one known-bad seed. New
+  CI jobs `Sentinel DV Triage` and `Script Checks`. See `docs/sentinel-dv.md`.
+- `scripts/check_versions.py` fails CI if the Verilator or cocotb version named in
+  the devcontainer, pre-commit config, READMEs or run scripts differs from the
+  CI pin.
 - `scripts/kvips_txview.py`: decodes APB, AHB and AXI4 transactions from a VCD
   (text, CSV, JSON or an HTML page with a timeline). Tested on synthetic dumps
   and on real Verilator dumps whose counts match the UVM scoreboard. CI job
@@ -17,6 +37,18 @@ All notable changes to KVIPS. Dates are release dates; the format follows
   `axi4/examples/uvm_interconnect/` with an RTL 2x2 crossbar, four positive
   tests, and seven negative tests (six crossbar faults and one checker-level
   test of the exclusive model). Runs in the AXI4 DUT CI job.
+
+### Changed
+- Version references that had fallen behind now say Verilator 5.054, the CI
+  pin: devcontainer image, pre-commit hook, README example, AXI4-Lite README,
+  getting-started. The cocotb run scripts no longer hard-code
+  `/opt/verilator-5.048`; they use `KVIPS_VERILATOR_BIN` or the newest
+  `/opt/verilator-*`.
+- The per-bench `run_verilator.sh` scripts launch the simulator through one
+  shared function (`scripts/kvips-run.sh`); the simulator, its arguments and
+  its exit status are unchanged. Its stderr is now captured in `run.log` too
+  (it used to reach only the terminal), so a crash message or a runtime
+  `%Error` is part of the record.
 
 ## [0.2.1]
 

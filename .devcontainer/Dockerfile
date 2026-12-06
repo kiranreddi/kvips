@@ -19,7 +19,7 @@ RUN apt-get update && apt-get install -y \
 
 RUN git clone https://github.com/verilator/verilator.git /tmp/verilator \
     && cd /tmp/verilator \
-    && git checkout v5.048 \
+    && git checkout v5.054 \
     && autoconf \
     && ./configure \
     && make -j$(nproc) \

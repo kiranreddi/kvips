@@ -90,6 +90,7 @@ KVIPS is an open-source SystemVerilog UVM verification IP suite for AMBA protoco
 - GitHub Actions (lint, regressions, Pages)
 - Commercial Questa, VCS, and Xcelium scripts with evidence-gated AXI4/APB4/AHB DUT regressions
 - `scripts/kvips_txview.py`: decodes APB, AHB and AXI4 transactions from any VCD (text, CSV, JSON, or an HTML page with a timeline); see below
+- Seeds and run records for every simulation, and a regression runner whose output Sentinel DV can triage: [docs/regression-manifest.md](docs/regression-manifest.md), [docs/sentinel-dv.md](docs/sentinel-dv.md)
 
 </td>
 <td>
@@ -391,6 +392,24 @@ hierarchy. `python3 -m unittest scripts/test_kvips_txview.py` checks it against
 small synthetic dumps and against real Verilator dumps whose counts match the
 UVM scoreboard of the same run.
 
+### Seeds, run records and triage
+
+Every simulation started through a bench's `run_verilator.sh` writes a run record
+(`run.json`: test, seed, result, start and finish time, simulator version, git
+commit) and a log with a `Date:` header, the seed, and a final `PASS` or `FAIL`
+line. Give a run a seed with `KVIPS_SEED=7`:
+
+```bash
+KVIPS_SEED=7 axi4/examples/uvm_interconnect/sim/run_verilator.sh +UVM_TESTNAME=axi4_ic_smoke_test
+```
+
+`scripts/kvips_regress_bundle.py` runs a bench over tests and seeds and collects
+the results in one folder, and `scripts/kvips_sentinel.py` indexes that folder
+with [Sentinel DV](https://github.com/kiranreddi/sentinel-dv) and checks it
+against the run records. Details, what was measured and the limits:
+[docs/regression-manifest.md](docs/regression-manifest.md) and
+[docs/sentinel-dv.md](docs/sentinel-dv.md).
+
 ## 🔬 Verilator Pre-Commit Integration
 
 KVIPS uses Verilator's pre-commit hook for automated linting:
@@ -399,7 +418,7 @@ KVIPS uses Verilator's pre-commit hook for automated linting:
 # .pre-commit-config.yaml
 repos:
   - repo: https://github.com/verilator/verilator
-    rev: v5.026
+    rev: v5.054
     hooks:
       - id: verilator
 ```
