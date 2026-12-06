@@ -5,6 +5,11 @@ All notable changes to KVIPS. Dates are release dates; the format follows
 
 ## [Unreleased]
 
+## [0.2.1]
+
+### Changed
+- CI now builds Verilator v5.054 (was v5.048); the documented version follows.
+
 ### Fixed
 - AHB master: the length it re-draws for an undefined-length INCR burst
   (`max_incr_len`) could carry the burst across a 1 KB boundary, which AHB
