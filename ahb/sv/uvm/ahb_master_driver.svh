@@ -200,7 +200,14 @@ class ahb_master_driver #(
 
       incr_len_eff = cur_item.len;
       if (cur_item.burst == AHB_BURST_INCR) begin
-        if (cfg.max_incr_len != 0) incr_len_eff = $urandom_range(1, cfg.max_incr_len);
+        if (cfg.max_incr_len != 0) begin
+          // A burst must not cross a 1 KB boundary, so the re-drawn length is
+          // limited to what is left in the block at this address.
+          int unsigned left_beats;
+          left_beats = (1024 - (int'(cur_item.addr) & 10'h3ff)) / cfg.transfer_bytes(cur_item.size);
+          incr_len_eff = $urandom_range(1, cfg.max_incr_len);
+          if (incr_len_eff > left_beats) incr_len_eff = (left_beats == 0) ? 1 : left_beats;
+        end
         cur_item.len = incr_len_eff;
       end
 
