@@ -3,7 +3,17 @@
 All notable changes to KVIPS. Dates are release dates; the format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
-## [Unreleased] (v0.2.0)
+## [Unreleased]
+
+### Fixed
+- AHB master: the length it re-draws for an undefined-length INCR burst
+  (`max_incr_len`) could carry the burst across a 1 KB boundary, which AHB
+  forbids and the master's own legality check then reported as a fatal. The
+  length is now limited to what is left in the 1 KB block. It showed up when
+  a newer Verilator produced a different random sequence; the new
+  `ahb_incr_1kb_clamp_test` hits it every time.
+
+## [0.2.0]
 
 ### Added
 - AXI4-Lite VIP: master and slave agents, SVA rules L1-L12 with negative
