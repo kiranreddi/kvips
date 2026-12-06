@@ -4,6 +4,7 @@
 +incdir+apb/sv/if
 apb/sv/if/apb_if.sv
 apb/sv/pkg/apb_types_pkg.sv
+common/sv/cov/kvips_cov_pkg.sv
 apb/sv/pkg/apb_uvm_pkg.sv
 apb/examples/uvm_dut/tb/dut/apb_ram_slave.sv
 apb/examples/uvm_dut/tb/tb_pkg.sv

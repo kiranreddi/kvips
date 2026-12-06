@@ -20,6 +20,7 @@ cd "${OUT}"
 rm -rf work transcript vsim.wlf compile.log run.log
 vlib work
 vlog -sv -timescale 1ns/1ps \
+  +incdir+"${ROOT}/axi4_lite/sv/assertions" \
   "${ROOT}/axi4_lite/sv/if/axi4_lite_if.sv" \
   "${ROOT}/axi4_lite/examples/loopback/axi4_lite_loopback.sv" \
   "${ROOT}/axi4_lite/examples/loopback/tb.sv" -l compile.log

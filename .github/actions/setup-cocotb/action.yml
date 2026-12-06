@@ -27,6 +27,6 @@ runs:
         # shellcheck disable=SC1091
         source "${GITHUB_WORKSPACE}/${{ inputs.venv-path }}/bin/activate"
         python -m pip install --upgrade pip
-        python -m pip install "cocotb==1.9.2"
+        python -m pip install "cocotb==2.1.0"
         python -c "import cocotb; print('cocotb', cocotb.__version__)"
         echo "${GITHUB_WORKSPACE}/${{ inputs.venv-path }}/bin" >> "$GITHUB_PATH"

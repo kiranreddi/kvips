@@ -1,0 +1,167 @@
+# APB verification plan (APB3, APB4 and the APB5 signals).
+#
+# Every rule names the assertion that checks it, the coverage bins that show
+# the scenario happened, the tests that exercise it, and the negative test
+# that proves the assertion fires.  scripts/check_vplan.py verifies that each
+# name below exists in the sources listed here; CI runs it on every push.
+
+protocol: apb
+spec: AMBA APB Protocol Specification (APB3, APB4, APB5 wake-up and user signals)
+assertions_file: apb/sv/assertions/apb_if_sva.svh
+coverage_file: apb/sv/uvm/apb_monitor.svh
+tests_files: [apb/examples/uvm_back2back/sim/tests_questa.list, apb/examples/uvm_dut/sim/tests_questa.list, apb/examples/uvm_master_dut/sim/tests_questa.list]
+
+rules:
+  - id: P1
+    title: PENABLE is only asserted while PSEL is asserted
+    spec_ref: Operating states
+    assertion: a_penable_only_with_psel
+    coverage: [dir]
+    tests: [apb_b2b_random_stress_test]
+    negative: apb_neg_p1_penable_no_psel_test
+
+  - id: P2
+    title: An ACCESS phase is entered only from a SETUP phase
+    spec_ref: Operating states
+    assertion: a_setup_precedes_access
+    coverage: [back_to_back]
+    tests: [apb_b2b_back_to_back_test, apb_b2b_random_stress_test]
+    negative: apb_neg_p2_skip_setup_test
+
+  - id: P3
+    title: SETUP lasts one cycle and moves to ACCESS with the same PSEL
+    spec_ref: Operating states
+    assertion: a_access_follows_setup
+    coverage: [back_to_back]
+    tests: [apb_b2b_back_to_back_test, apb_b2b_random_stress_test]
+    negative: apb_neg_p3_setup_abort_test
+
+  - id: P4
+    title: Address, control, data and PENABLE stay stable through wait states
+    spec_ref: Write transfer with wait states, read transfer with wait states
+    assertion: a_stable_during_wait
+    coverage: [wait]
+    tests: [apb_b2b_wait_state_test, apb_b2b_random_stress_test]
+    negative: apb_neg_p4_wait_change_test
+
+  - id: P5
+    title: Address, control and data do not change from SETUP into ACCESS
+    spec_ref: Write transfer with no wait states
+    assertion: a_stable_into_access
+    coverage: [wait]
+    tests: [apb_b2b_smoke_test, apb_b2b_random_stress_test]
+    negative: apb_neg_p5_setup_change_test
+
+  - id: P6
+    title: PENABLE drops after the completing ACCESS cycle
+    spec_ref: Operating states
+    assertion: a_penable_low_after_done
+    coverage: [back_to_back]
+    tests: [apb_b2b_back_to_back_test]
+    negative: apb_neg_p6_penable_stuck_test
+
+  - id: P7
+    title: No X or Z on PSEL, PENABLE, PWRITE or PADDR while selected
+    spec_ref: Signal descriptions
+    assertion: a_known_controls
+    coverage: []
+    tests: [apb_b2b_random_stress_test]
+    negative: apb_neg_p7_x_ctrl_test
+    note: Needs a 4-state simulator; Verilator is 2-state and logs the negative test as not applicable.
+
+  - id: P8
+    title: At most one PSEL is asserted
+    spec_ref: Signal descriptions (PSELx)
+    assertion: a_onehot_psel
+    coverage: [psel]
+    tests: [apb_b2b_random_stress_test]
+    negative: apb_neg_p8_multi_psel_test
+    note: The fault needs NSEL > 1; the example bench has one PSEL and logs the negative test as not applicable.
+
+  - id: P9
+    title: Write strobes are inactive during a read (APB4)
+    spec_ref: Write strobes
+    assertion: a_pstrb_low_on_read
+    coverage: [pstrb]
+    tests: [apb_b2b_random_stress_test, apb_b2b_apb4_strobe_mask_test]
+    negative: apb_neg_p9_pstrb_on_read_test
+
+  - id: P10
+    title: PPROT is known while selected (APB4)
+    spec_ref: Protection unit support
+    assertion: a_pprot_known_when_selected
+    coverage: [pprot]
+    tests: [apb_b2b_apb4_pprot_variation_test]
+    negative: apb_neg_p10_x_pprot_test
+    note: Needs a 4-state simulator, as P7.
+
+  - id: P11
+    title: A write enables at least one byte lane (strict profile; the spec allows all-low)
+    spec_ref: Write strobes (KVIPS strict check)
+    assertion: a_pstrb_nonzero_on_write
+    coverage: [pstrb]
+    tests: [apb_b2b_apb4_strobe_mask_test]
+    negative: apb_neg_p11_zero_strb_write_test
+
+  - id: P12
+    title: A transfer completes within a configured number of wait states
+    spec_ref: KVIPS integration profile (not a spec rule)
+    assertion: a_max_wait
+    coverage: [wait]
+    tests: [apb_b2b_max_wait_pass_test]
+    negative: apb_neg_p12_max_wait_test
+
+  - id: P13
+    title: APB5: PWAKEUP is high whenever PSEL is high
+    spec_ref: APB5 wake-up signalling (KVIPS profile; off until armed)
+    assertion: a_pwakeup_with_psel
+    coverage: [dir]
+    tests: [apb_b2b_apb5_test, apb_b2b_apb5_continuous_test]
+    negative: apb_neg_p13_wakeup_low_test
+
+  - id: P14
+    title: APB5: PAUSER and PWUSER stay stable from SETUP to completion
+    spec_ref: APB5 user signalling
+    assertion: a_user_stable
+    coverage: [wait]
+    tests: [apb_b2b_apb5_test, apb_b2b_apb5_continuous_test]
+    negative: apb_neg_p14_auser_change_test
+
+features:
+  - id: F1
+    title: Zero to eight-plus wait states, reads and writes
+    coverage: [wait, dir]
+    tests: [apb_b2b_wait_state_test, apb_b2b_coverage_test]
+
+  - id: F2
+    title: PSLVERR in both directions
+    coverage: [resp, dir_x_resp]
+    tests: [apb_b2b_error_injection_test, apb_ral_error_status_test]
+
+  - id: F3
+    title: Back-to-back transfers with PSEL held
+    coverage: [back_to_back]
+    tests: [apb_b2b_back_to_back_test]
+
+  - id: F4
+    title: APB4 strobes and protection
+    coverage: [pstrb, pprot]
+    tests: [apb_b2b_apb4_strobe_mask_test, apb_b2b_apb4_pprot_variation_test]
+
+  - id: F5
+    title: Register access through uvm_reg
+    coverage: []
+    tests: [apb_ral_hw_reset_test, apb_ral_bit_bash_test, apb_ral_mem_walk_test, apb_ral_mirror_test, apb_ral_field_test, apb_ral_auto_predict_test]
+
+  - id: F6
+    title: Coverage closure at 100% on the back-to-back bench
+    coverage: []
+    tests: [apb_b2b_coverage_test]
+
+  - id: F7
+    title: Callback hooks on master, slave and monitor
+    tests: [apb_b2b_callback_test]
+
+  - id: F8
+    title: KVIPS slave agent answering an RTL APB master (wait states, PSLVERR, PSEL held, corrupted reads)
+    tests: [apb_mdut_smoke_test, apb_mdut_wait_state_test, apb_mdut_back_to_back_test, apb_mdut_slverr_test, apb_mdut_corrupt_read_test, apb_mdut_random_test]

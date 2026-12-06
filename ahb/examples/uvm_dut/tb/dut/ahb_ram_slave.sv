@@ -1,5 +1,13 @@
 `timescale 1ns/1ps
 
+// Small synthesizable AHB-Lite RAM slave used by the DUT integration examples.
+//
+// Timing follows the AHB-Lite specification: an address phase is accepted at
+// a rising edge with HREADY high, and its data phase is the following cycle.
+// WAIT_STATES holds HREADYOUT low for that many cycles at the start of the
+// data phase.  Write data is taken from HWDATA when the data phase completes;
+// read data is presented in the last cycle of the data phase.  The response is
+// always OKAY.
 module ahb_ram_slave #(
   parameter int ADDR_W = 16,
   parameter int DATA_W = 32,
@@ -22,184 +30,109 @@ module ahb_ram_slave #(
   output logic [HRESP_W-1:0]   HRESP,
   output logic [DATA_W-1:0]    HRDATA
 );
-  localparam int STRB_W = DATA_W/8;
-  localparam int WORD_BYTES = DATA_W/8;
-  localparam int ADDR_LSB = (WORD_BYTES <= 1) ? 0 : $clog2(WORD_BYTES);
-  localparam int MEM_WORDS = MEM_BYTES/WORD_BYTES;
+  localparam int STRB_W     = DATA_W/8;
+  localparam int ADDR_LSB   = (STRB_W <= 1) ? 0 : $clog2(STRB_W);
+  localparam int MEM_WORDS  = MEM_BYTES/STRB_W;
+  localparam int IDX_W      = $clog2(MEM_WORDS);
 
   logic [DATA_W-1:0] mem [0:MEM_WORDS-1];
 
-  logic                 wr_pending;
-  logic [ADDR_W-1:0]    wr_addr_q;
-  logic [2:0]           wr_size_q;
-`ifdef VERILATOR
-  logic [DATA_W-1:0]    wr_data_q;
-  logic [2:0]           wr_burst_q;
-`endif
+  // Transfer in its data phase.
+  logic              dph_valid;
+  logic              dph_write;
+  logic [ADDR_W-1:0] dph_addr;
+  logic [2:0]        dph_size;
+  logic [7:0]        wait_cnt;
 
-  logic                 rd_pending;
-  logic [ADDR_W-1:0]    rd_addr_q;
-  logic [2:0]           rd_size_q;
-
-  logic [7:0] wait_cnt;
-`ifndef VERILATOR
-  logic [DATA_W-1:0] rd_word_comb;
-  logic [STRB_W-1:0] rd_mask_comb;
-`endif
-
-  function automatic int unsigned word_index(input logic [ADDR_W-1:0] addr);
-    word_index = addr[ADDR_LSB +: $clog2(MEM_WORDS)];
+  function automatic logic [STRB_W-1:0] size_mask(input logic [2:0] size, input logic [ADDR_W-1:0] addr);
+    logic [STRB_W-1:0] m;
+    int unsigned bytes, offs;
+    bytes = 1 << size;
+    offs  = int'(addr) % STRB_W;
+    m = '0;
+    for (int b = 0; b < STRB_W; b++) begin
+      if ((b >= offs) && (b < offs + bytes)) m[b] = 1'b1;
+    end
+    return m;
   endfunction
 
+  function automatic int unsigned word_index(input logic [ADDR_W-1:0] addr);
+    return int'(addr[ADDR_LSB +: IDX_W]);
+  endfunction
+
+  // Read the bytes of a transfer.  fwd_* is a write completing at the same
+  // edge (the array updates with a nonblocking write, so forward its bytes).
   function automatic logic [DATA_W-1:0] read_value(
     input logic [ADDR_W-1:0] addr,
     input logic [2:0]        size,
-    input bit                forward_valid,
-    input logic [ADDR_W-1:0] forward_addr,
-    input logic [2:0]        forward_size,
-    input logic [DATA_W-1:0] forward_data
+    input logic              fwd_valid,
+    input logic [ADDR_W-1:0] fwd_addr,
+    input logic [2:0]        fwd_size,
+    input logic [DATA_W-1:0] fwd_data
   );
-    logic [DATA_W-1:0] value;
-    logic [STRB_W-1:0] mask;
-    logic [STRB_W-1:0] forward_mask;
-    int unsigned idx;
-    int unsigned forward_idx;
-
-    value = '0;
-    idx = word_index(addr);
-    if (idx < MEM_WORDS) begin
-      mask = size_mask(size, addr[ADDR_LSB-1:0]);
-      for (int b = 0; b < STRB_W; b++) begin
-        if (mask[b]) value[8*b +: 8] = mem[idx][8*b +: 8];
+    logic [DATA_W-1:0] v;
+    logic [STRB_W-1:0] m, fm;
+    v  = '0;
+    m  = size_mask(size, addr);
+    fm = size_mask(fwd_size, fwd_addr);
+    for (int b = 0; b < STRB_W; b++) begin
+      if (m[b]) begin
+        v[8*b +: 8] = mem[word_index(addr)][8*b +: 8];
+        if (fwd_valid && (word_index(fwd_addr) == word_index(addr)) && fm[b])
+          v[8*b +: 8] = fwd_data[8*b +: 8];
       end
     end
-
-    // A write data phase can retire on the same edge as a newly accepted
-    // read control. Forward those bytes so read-after-write remains ordered
-    // even though the memory array itself updates with a nonblocking write.
-    forward_idx = word_index(forward_addr);
-    if (forward_valid && (idx == forward_idx)) begin
-      forward_mask = size_mask(forward_size, forward_addr[ADDR_LSB-1:0]);
-      for (int b = 0; b < STRB_W; b++) begin
-        if (forward_mask[b]) value[8*b +: 8] = forward_data[8*b +: 8];
-      end
-    end
-    return value;
+    return v;
   endfunction
 
-  function automatic [STRB_W-1:0] size_mask(input logic [2:0] size, input logic [ADDR_LSB-1:0] offs);
-    automatic logic [STRB_W-1:0] m;
-    begin
-      m = '0;
-      case (size)
-        3'b000: m[offs +: 1] = 1'b1;
-        3'b001: m[offs +: 2] = 2'b11;
-        default: m = '1;
-      endcase
-      size_mask = m;
-    end
-  endfunction
-
-`ifndef VERILATOR
-  // Clocking-block simulators sample a combinational read response while the
-  // registered pending address remains in the data phase.  Keep this path
-  // separate from the raw-interface registered response used by Verilator.
-  always_comb begin
-    HRDATA = '0;
-    rd_word_comb = '0;
-    rd_mask_comb = '0;
-    if (rd_pending && (word_index(rd_addr_q) < MEM_WORDS)) begin
-      rd_word_comb = mem[word_index(rd_addr_q)];
-      rd_mask_comb = size_mask(rd_size_q, rd_addr_q[ADDR_LSB-1:0]);
-      for (int b = 0; b < STRB_W; b++) begin
-        if (rd_mask_comb[b]) HRDATA[8*b +: 8] = rd_word_comb[8*b +: 8];
-      end
-    end
-  end
-`endif
+  assign HRESP = '0;
 
   always_ff @(posedge HCLK or negedge HRESETn) begin
     if (!HRESETn) begin
       HREADYOUT <= 1'b1;
-      HRESP     <= '0;
-`ifdef VERILATOR
       HRDATA    <= '0;
-`endif
-      wr_pending <= 1'b0;
-`ifdef VERILATOR
-      wr_data_q <= '0;
-      wr_burst_q <= 3'b000;
-`endif
-      rd_pending <= 1'b0;
-      rd_size_q <= '0;
-      wait_cnt <= '0;
-      for (int i = 0; i < MEM_WORDS; i++) begin
-        mem[i] <= '0;
-      end
-    end else begin
-      HRESP <= '0;
-      HREADYOUT <= 1'b1;
-
-      if (wait_cnt != 0) begin
-        wait_cnt <= wait_cnt - 1'b1;
-        HREADYOUT <= 1'b0;
+      dph_valid <= 1'b0;
+      dph_write <= 1'b0;
+      dph_addr  <= '0;
+      dph_size  <= '0;
+      wait_cnt  <= '0;
+      for (int i = 0; i < MEM_WORDS; i++) mem[i] <= '0;
+    end else if (HREADY) begin
+      // The data phase in progress (if any) completes at this edge.
+      logic wr_done;
+      logic [STRB_W-1:0] wm;
+      wr_done = dph_valid && dph_write;
+      if (wr_done) begin
+        wm = size_mask(dph_size, dph_addr);
+        for (int b = 0; b < STRB_W; b++)
+          if (wm[b]) mem[word_index(dph_addr)][8*b +: 8] <= HWDATA[8*b +: 8];
       end
 
-      if (wr_pending && HREADYOUT) begin
-        int unsigned idx;
-        logic [STRB_W-1:0] m;
-        idx = word_index(wr_addr_q);
-        m = size_mask(wr_size_q, wr_addr_q[ADDR_LSB-1:0]);
-        if (idx < MEM_WORDS) begin
-          for (int b = 0; b < STRB_W; b++) begin
-            if (m[b]) begin
-`ifdef VERILATOR
-              // The raw master presents a single-transfer write datum with
-              // the control phase. Capture it before the next item's datum
-              // can replace HWDATA; burst data remains phase-aligned below.
-              if (wr_burst_q == 3'b000)
-                mem[idx][8*b +: 8] <= wr_data_q[8*b +: 8];
-              else
-                mem[idx][8*b +: 8] <= HWDATA[8*b +: 8];
-`else
-              mem[idx][8*b +: 8] <= HWDATA[8*b +: 8];
-`endif
-            end
-          end
-        end
-        wr_pending <= 1'b0;
-      end
-
-      if (rd_pending && HREADYOUT) begin
-        rd_pending <= 1'b0;
-      end
-
-      // A transfer is accepted on the rising edge when the incoming global
-      // HREADY is high. WAIT_STATES affects the ready value produced for the
-      // following cycle; it must not suppress a legally presented control
-      // phase while the previous ready value was high.
-      if (HSEL && HREADY && HTRANS[1]) begin
-        if (WAIT_STATES != 0)
-          wait_cnt <= WAIT_STATES;
-        if (HWRITE) begin
-          wr_pending <= 1'b1;
-          wr_addr_q  <= HADDR;
-          wr_size_q  <= HSIZE;
-`ifdef VERILATOR
-          wr_data_q  <= HWDATA;
-          wr_burst_q <= HBURST;
-`endif
+      if (HSEL && HTRANS[1]) begin
+        dph_valid <= 1'b1;
+        dph_write <= HWRITE;
+        dph_addr  <= HADDR;
+        dph_size  <= HSIZE;
+        if (WAIT_STATES != 0) begin
+          HREADYOUT <= 1'b0;
+          HRDATA    <= '0;
+          wait_cnt  <= 8'(WAIT_STATES - 1);
         end else begin
-          rd_pending <= 1'b1;
-          rd_addr_q  <= HADDR;
-          rd_size_q  <= HSIZE;
-`ifdef VERILATOR
-          HRDATA <= read_value(
-            HADDR, HSIZE,
-            wr_pending && HREADYOUT,
-            wr_addr_q, wr_size_q, HWDATA);
-`endif
+          HREADYOUT <= 1'b1;
+          HRDATA    <= HWRITE ? '0 : read_value(HADDR, HSIZE, wr_done, dph_addr, dph_size, HWDATA);
         end
+      end else begin
+        dph_valid <= 1'b0;
+        HREADYOUT <= 1'b1;
+        HRDATA    <= '0;
+      end
+    end else if (dph_valid && !HREADYOUT) begin
+      // Our data phase is in its wait states.
+      if (wait_cnt == 0) begin
+        HREADYOUT <= 1'b1;
+        HRDATA    <= dph_write ? '0 : read_value(dph_addr, dph_size, 1'b0, '0, '0, '0);
+      end else begin
+        wait_cnt <= wait_cnt - 1'b1;
       end
     end
   end

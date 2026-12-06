@@ -1,0 +1,150 @@
+# AXI4-Lite verification plan.
+#
+# Every rule names the assertion that checks it, the coverage bins that show
+# the scenario happened, the tests that exercise it, and the negative test
+# that proves the assertion fires.  scripts/check_vplan.py verifies that each
+# name below exists in the sources listed here; CI runs it on every push.
+#
+# Format: a small YAML subset (scalars and inline [a, b] lists) so the checker
+# needs nothing beyond the Python standard library.
+
+protocol: axi4_lite
+spec: AMBA AXI and ACE Protocol Specification, AXI4-Lite interface
+assertions_file: axi4_lite/sv/assertions/axi4_lite_if_sva.svh
+coverage_file: axi4_lite/sv/uvm/axi4_lite_monitor.svh
+tests_files: [axi4_lite/examples/uvm_back2back/sim/tests_questa.list, axi4_lite/examples/uvm_dut/sim/tests_questa.list]
+
+rules:
+  - id: L1
+    title: AWVALID stays high with a stable AWADDR/AWPROT until AWREADY
+    spec_ref: Handshake process, write address channel
+    assertion: a_axi4l_aw_hold
+    coverage: [aw_ready_wait]
+    tests: [axi4l_backpressure_test, axi4l_random_test]
+    negative: axi4l_neg_l1_aw_drop_test
+
+  - id: L2
+    title: WVALID stays high with stable WDATA/WSTRB until WREADY
+    spec_ref: Handshake process, write data channel
+    assertion: a_axi4l_w_hold
+    coverage: [w_ready_wait]
+    tests: [axi4l_backpressure_test, axi4l_random_test]
+    negative: axi4l_neg_l2_w_change_test
+
+  - id: L3
+    title: BVALID stays high with a stable BRESP until BREADY
+    spec_ref: Handshake process, write response channel
+    assertion: a_axi4l_b_hold
+    coverage: [b_ready_wait]
+    tests: [axi4l_backpressure_test, axi4l_coverage_test]
+    negative: axi4l_neg_l3_b_drop_test
+
+  - id: L4
+    title: ARVALID stays high with a stable ARADDR/ARPROT until ARREADY
+    spec_ref: Handshake process, read address channel
+    assertion: a_axi4l_ar_hold
+    coverage: [ar_ready_wait]
+    tests: [axi4l_backpressure_test, axi4l_random_test]
+    negative: axi4l_neg_l4_ar_change_test
+
+  - id: L5
+    title: RVALID stays high with stable RDATA/RRESP until RREADY
+    spec_ref: Handshake process, read data channel
+    assertion: a_axi4l_r_hold
+    coverage: [r_ready_wait]
+    tests: [axi4l_backpressure_test, axi4l_coverage_test]
+    negative: axi4l_neg_l5_r_change_test
+
+  - id: L6
+    title: Every VALID is low while ARESETn is asserted
+    spec_ref: Reset
+    assertion: a_axi4l_reset_valid_low
+    coverage: [reset_in_flight]
+    tests: [axi4l_reset_test]
+    negative: axi4l_neg_l6_valid_in_reset_test
+
+  - id: L7
+    title: No X or Z on any VALID or READY out of reset
+    spec_ref: Signal descriptions
+    assertion: a_axi4l_ctrl_known
+    coverage: []
+    tests: [axi4l_random_test]
+    negative: axi4l_neg_l7_x_ready_test
+    note: Needs a 4-state simulator; Verilator is 2-state and logs the negative test as not applicable.
+
+  - id: L8
+    title: No X or Z on a payload while its VALID is high
+    spec_ref: Signal descriptions
+    assertion: a_axi4l_payload_known
+    coverage: []
+    tests: [axi4l_random_test]
+    negative: axi4l_neg_l8_x_rdata_test
+    note: Needs a 4-state simulator, as L7.
+
+  - id: L9
+    title: EXOKAY is never returned (AXI4-Lite has no exclusive access)
+    spec_ref: AXI4-Lite, response signaling
+    assertion: a_axi4l_no_exokay
+    coverage: [wr_resp, rd_resp, dir_x_resp]
+    tests: [axi4l_slverr_test, axi4l_decerr_test, axi4l_coverage_test]
+    negative: axi4l_neg_l9_exokay_test
+
+  - id: L10
+    title: A write response follows an accepted AW and an accepted W
+    spec_ref: Dependencies between channel handshake signals
+    assertion: a_axi4l_b_after_aw_w
+    coverage: [aw_w_order, wr_outstanding]
+    tests: [axi4l_aw_first_test, axi4l_w_first_test, axi4l_order_random_test, axi4l_pipelined_test]
+    negative: axi4l_neg_l10_b_unsolicited_test
+
+  - id: L11
+    title: A read response follows an accepted AR
+    spec_ref: Dependencies between channel handshake signals
+    assertion: a_axi4l_r_after_ar
+    coverage: [rd_outstanding]
+    tests: [axi4l_pipelined_test, axi4l_random_test]
+    negative: axi4l_neg_l11_r_unsolicited_test
+
+  - id: L12
+    title: Outstanding transactions stay within a configured limit
+    spec_ref: KVIPS integration check (not a spec rule)
+    assertion: a_axi4l_max_outs
+    coverage: [wr_outstanding, rd_outstanding]
+    tests: [axi4l_max_outstanding_test]
+    negative: axi4l_neg_l12_max_outs_test
+
+features:
+  - id: F1
+    title: Byte strobes update only the enabled lanes
+    coverage: [wstrb, wstrb_lane]
+    tests: [axi4l_strobe_test, axi4l_random_test]
+
+  - id: F2
+    title: All eight AxPROT encodings on both address channels
+    coverage: [awprot, arprot]
+    tests: [axi4l_random_test, axi4l_coverage_test]
+
+  - id: F3
+    title: SLVERR and DECERR reach the sequence and leave memory untouched
+    coverage: [wr_resp, rd_resp]
+    tests: [axi4l_slverr_test, axi4l_decerr_test, axi4l_ral_error_status_test]
+
+  - id: F4
+    title: Back-to-back transfers at full rate
+    coverage: [back_to_back]
+    tests: [axi4l_pipelined_test, axi4l_coverage_test]
+
+  - id: F5
+    title: Register access through uvm_reg (adapter and predictor)
+    coverage: []
+    tests: [axi4l_ral_hw_reset_test, axi4l_ral_bit_bash_test, axi4l_ral_mem_walk_test, axi4l_ral_mirror_test, axi4l_ral_field_test, axi4l_ral_auto_predict_test, axi4l_ral_pipelined_test]
+
+  - id: F6
+    title: Callback hooks in the master, slave and monitor
+    coverage: []
+    tests: [axi4l_callback_test]
+
+  - id: F7
+    title: Coverage closure at 100% on the back-to-back bench
+    coverage: []
+    tests: [axi4l_coverage_test]

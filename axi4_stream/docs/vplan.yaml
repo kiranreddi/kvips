@@ -1,0 +1,112 @@
+# AXI4-Stream verification plan.
+#
+# Every rule names the assertion that checks it, the coverage bins that show
+# the scenario happened, the tests that exercise it, and the negative test
+# that proves the assertion fires.  scripts/check_vplan.py verifies that each
+# name below exists in the sources listed here; CI runs it on every push.
+
+protocol: axi4_stream
+spec: AMBA AXI4-Stream Protocol Specification
+assertions_file: axi4_stream/sv/assertions/axi4_stream_if_sva.svh
+coverage_file: axi4_stream/sv/uvm/axi4_stream_monitor.svh
+tests_files: [axi4_stream/examples/uvm_back2back/sim/tests_questa.list, axi4_stream/examples/uvm_dut/sim/tests_questa.list]
+
+rules:
+  - id: S1
+    title: TVALID stays high, with TDATA/TSTRB/TKEEP/TLAST/TID/TDEST/TUSER stable, until TREADY
+    spec_ref: Handshake process
+    assertion: a_axis_hold
+    coverage: [ready_stall]
+    tests: [axis_backpressure_test, axis_ready_delay_test, axis_random_test]
+    negative: axis_neg_s1_data_change_test
+
+  - id: S2
+    title: TVALID is low while ARESETn is asserted
+    spec_ref: Reset
+    assertion: a_axis_reset_valid_low
+    coverage: [reset_mid_packet]
+    tests: [axis_reset_test]
+    negative: axis_neg_s2_valid_in_reset_test
+
+  - id: S3
+    title: No X or Z on TVALID or TREADY out of reset
+    spec_ref: Signal list
+    assertion: a_axis_ctrl_known
+    coverage: []
+    tests: [axis_random_test]
+    negative: axis_neg_s3_x_ready_test
+    note: Needs a 4-state simulator; Verilator is 2-state and logs the negative test as not applicable.
+
+  - id: S4
+    title: No X or Z on TLAST/TID/TDEST/TUSER or a data byte while TVALID is high
+    spec_ref: Signal list, byte qualifiers
+    assertion: a_axis_payload_known
+    coverage: []
+    tests: [axis_random_test]
+    negative: axis_neg_s4_x_data_test
+    note: Needs a 4-state simulator, as S3.
+
+  - id: S5
+    title: TKEEP low with TSTRB high is reserved and never driven
+    spec_ref: Byte qualifiers (TKEEP and TSTRB combinations)
+    assertion: a_axis_strb_in_keep
+    coverage: [null_bytes, pos_bytes]
+    tests: [axis_null_bytes_test, axis_pos_bytes_test]
+    negative: axis_neg_s5_strb_no_keep_test
+
+  - id: S6
+    title: Packets stay within a configured number of transfers
+    spec_ref: KVIPS integration profile (not a spec rule)
+    assertion: a_axis_max_pkt
+    coverage: [pkt_beats]
+    tests: [axis_profile_pass_test]
+    negative: axis_neg_s6_max_pkt_test
+
+  - id: S7
+    title: Continuous aligned stream (no null bytes mid-packet, low-aligned last transfer)
+    spec_ref: Continuous aligned stream (optional profile)
+    assertion: a_axis_contig_keep
+    coverage: [last_bytes]
+    tests: [axis_profile_pass_test]
+    negative: axis_neg_s7_contig_keep_test
+
+features:
+  - id: F1
+    title: Packets of 1 to 65+ transfers, every last-transfer size
+    coverage: [pkt_beats, last_bytes]
+    tests: [axis_smoke_test, axis_long_pkt_test, axis_coverage_test]
+
+  - id: F2
+    title: Interleaved streams on different TID/TDEST, matched in order per stream
+    coverage: [interleave, tid, tdest]
+    tests: [axis_interleave_test, axis_coverage_test]
+
+  - id: F3
+    title: Null bytes and position bytes carried through unchanged
+    coverage: [null_bytes, pos_bytes]
+    tests: [axis_null_bytes_test, axis_pos_bytes_test]
+
+  - id: F4
+    title: Per-transfer TUSER checked transfer by transfer
+    coverage: [tuser]
+    tests: [axis_tuser_test]
+
+  - id: F5
+    title: One transfer per cycle with no gaps; gaps and stalls of every length
+    coverage: [back_to_back, valid_gap, ready_stall]
+    tests: [axis_throughput_test, axis_gap_test, axis_ready_delay_test]
+
+  - id: F6
+    title: Reset mid-packet aborts cleanly and traffic resumes
+    coverage: [reset_mid_packet]
+    tests: [axis_reset_test]
+
+  - id: F7
+    title: Callback hooks in the master, slave and monitor
+    coverage: []
+    tests: [axis_callback_test]
+
+  - id: F8
+    title: Coverage closure at 100% on both benches
+    coverage: []
+    tests: [axis_coverage_test]

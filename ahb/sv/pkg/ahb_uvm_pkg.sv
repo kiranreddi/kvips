@@ -22,6 +22,7 @@ package ahb_uvm_pkg;
   `include "ahb_agent.svh"
   `include "ahb_env.svh"
   `include "ahb_sequences.svh"
+  `include "ahb_reg_adapter.svh"
 
 endpackage
 

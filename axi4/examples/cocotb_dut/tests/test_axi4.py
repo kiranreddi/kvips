@@ -112,7 +112,7 @@ async def test_axi4_dpi_monitor_path(dut):
         got, _ = await axi.read(addr)
         assert got == data
 
-    await Timer(200, units="ns")
+    await Timer(200, unit="ns")
     after = mon.total()
     events = mon.drain()
     assert after >= before + 12, f"DPI total did not advance: before={before} after={after}"

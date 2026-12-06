@@ -108,4 +108,31 @@ class ahb_item #(
 `endif
 endclass
 
+// Callback hooks (defaults do nothing).
+class ahb_master_cb #(int ADDR_W = 32, int DATA_W = 32, int HRESP_W = 2) extends uvm_callback;
+  `uvm_object_param_utils(ahb_master_cb#(ADDR_W, DATA_W, HRESP_W))
+  function new(string name = "ahb_master_cb"); super.new(name); endfunction
+  // Before the first address phase; may edit addr, wdata, prot and so on.
+  virtual function void pre_send(uvm_component drv, ahb_item#(ADDR_W, DATA_W, HRESP_W) tr); endfunction
+  // After the last beat completed; rdata and resp are filled in.
+  virtual function void post_send(uvm_component drv, ahb_item#(ADDR_W, DATA_W, HRESP_W) tr); endfunction
+endclass
+
+class ahb_slave_cb #(int ADDR_W = 32, int DATA_W = 32, int HRESP_W = 2) extends uvm_callback;
+  `uvm_object_param_utils(ahb_slave_cb#(ADDR_W, DATA_W, HRESP_W))
+  function new(string name = "ahb_slave_cb"); super.new(name); endfunction
+  // An address phase was accepted (tr carries its controls, one beat).  resp
+  // and wait_cycles hold the slave's choice for the data phase and may be
+  // changed.  In AHB-Lite, RETRY and SPLIT are sent as ERROR.
+  virtual function void beat_seen(uvm_component drv, ahb_item#(ADDR_W, DATA_W, HRESP_W) tr,
+                                  inout ahb_resp_e resp, inout int unsigned wait_cycles); endfunction
+endclass
+
+class ahb_monitor_cb #(int ADDR_W = 32, int DATA_W = 32, int HRESP_W = 2) extends uvm_callback;
+  `uvm_object_param_utils(ahb_monitor_cb#(ADDR_W, DATA_W, HRESP_W))
+  function new(string name = "ahb_monitor_cb"); super.new(name); endfunction
+  // Each completed beat, before it is written to the analysis port.
+  virtual function void observed(uvm_component mon, ahb_item#(ADDR_W, DATA_W, HRESP_W) tr); endfunction
+endclass
+
 `endif // KVIPS_AHB_TRANSACTION_SVH

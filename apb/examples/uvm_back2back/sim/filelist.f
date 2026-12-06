@@ -4,6 +4,8 @@
 +incdir+apb/sv/if
 apb/sv/if/apb_if.sv
 apb/sv/pkg/apb_types_pkg.sv
+common/sv/cov/kvips_cov_pkg.sv
 apb/sv/pkg/apb_uvm_pkg.sv
+common/sv/ral/kvips_ral_example_pkg.sv
 apb/examples/uvm_back2back/tb/tb_pkg.sv
 apb/examples/uvm_back2back/tb/top.sv

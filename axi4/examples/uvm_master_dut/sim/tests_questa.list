@@ -1,0 +1,12 @@
+axi4_mdut_smoke_test
+axi4_mdut_single_beat_test
+axi4_mdut_long_burst_test
+axi4_mdut_outstanding_test
+axi4_mdut_reorder_test
+axi4_mdut_backpressure_test
+axi4_mdut_4kb_split_test
+axi4_mdut_error_test
+axi4_mdut_error_burst_test
+axi4_mdut_cb_error_test
+axi4_mdut_corrupt_read_test
+axi4_mdut_random_test

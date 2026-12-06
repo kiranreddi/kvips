@@ -6,6 +6,7 @@ package tb_pkg;
 
   import ahb_types_pkg::*;
   import ahb_uvm_pkg::*;
+  import kvips_ral_example_pkg::*;
 
   // Tests
   `include "tb_tests.svh"

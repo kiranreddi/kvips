@@ -21,7 +21,7 @@ fixed/incrementing/wrapping bursts, BUSY, and the AHB5 `HNONSEC` sideband.
 | AHB Full `RETRY/SPLIT` encoding/timing | Directed model covered | `ahb_full_retry_test`, `ahb_full_split_test`; no interconnect `HSPLITx` ownership |
 | SINGLE / INCR4/8/16 | Covered | Directed burst tests and random stress |
 | WRAP4/8/16 | Covered for legal generated starts | Wrap test; driver checks span alignment and 1KB boundary |
-| Transfer alignment and bus-width legality | Covered on master stimulus and optional strict SVA | `ahb_cfg.legal_transfer()`, `ahb_legality_test`, and `+KVIPS_AHB_ASSERT_STRICT_ON`; external illegal-traffic injection remains a negative-DUT test |
+| Transfer alignment and bus-width legality | Covered on master stimulus and SVA (H9, H10, on by default) | `ahb_cfg.legal_transfer()`, `ahb_legality_test`, `ahb_neg_h9_incr_cross_1kb_test`, `ahb_neg_h10_unaligned_test` |
 | 1KB burst boundary rule | Covered at exact boundary | `ahb_boundary_test`; broader negative assertion coverage remains pending |
 | `HSIZE` up to configured data width | Covered | Sequence size selection and monitor coverage |
 | `HPROT` transport and policy | Covered | Transaction metadata plus `ahb_security_policy` callback; `ahb_security_policy_test` proves deny/allow behavior |

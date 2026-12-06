@@ -3,11 +3,24 @@
 //------------------------------------------------------------------------------
 module axi4_lite_loopback #(
   parameter int DEPTH  = 64
+`ifdef VERILATOR
+  // This simulator does not allow parameters derived from an interface port, so
+  // the widths are passed in (and checked against the interface below).
+  , parameter int ADDR_W = 32
+  , parameter int DATA_W = 32
+`endif
 ) (
   axi4_lite_if axi
 );
+`ifndef VERILATOR
   localparam int ADDR_W = $bits(axi.awaddr);
   localparam int DATA_W = $bits(axi.wdata);
+`else
+  initial begin
+    if (($bits(axi.awaddr) != ADDR_W) || ($bits(axi.wdata) != DATA_W))
+      $error("axi4_lite_loopback: ADDR_W/DATA_W parameters do not match the interface");
+  end
+`endif
   localparam int STRB_W = DATA_W / 8;
   localparam logic [1:0] RESP_OKAY  = 2'b00;
   localparam logic [1:0] RESP_DECERR = 2'b11;

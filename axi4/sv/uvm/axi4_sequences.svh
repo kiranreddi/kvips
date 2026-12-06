@@ -195,6 +195,9 @@ class axi4_write_readback_seq #(
   // immediately and returns results via the sequencer response queue.
   // Set this to 1 to drain expected responses at the end of the sequence.
   bit               collect_responses = 1'b0;
+  // Random AxPROT, AxQOS, AxREGION and a legal AxCACHE on each pair (the
+  // read copies the write's values).  Off: all zero, as before.
+  bit               randomize_sideband = 1'b0;
 
   rand logic [ADDR_W-1:0] base_addr = 32'h1000;
 
@@ -259,6 +262,14 @@ class axi4_write_readback_seq #(
       wr.size     = size[2:0];
       wr.burst    = burst;
       wr.user     = '0;
+      if (randomize_sideband) begin
+        logic [3:0] legal_cache[$];
+        legal_cache = '{4'h0, 4'h1, 4'h2, 4'h3, 4'h6, 4'h7, 4'hA, 4'hB, 4'hE, 4'hF};
+        wr.prot   = 3'($urandom);
+        wr.qos    = 4'($urandom);
+        wr.region = 4'($urandom);
+        wr.cache  = legal_cache[$urandom_range(legal_cache.size() - 1, 0)];
+      end
       // Pick an address that stays within a 4KB window for this burst.
       begin
         longint unsigned bus_bytes;
@@ -325,6 +336,12 @@ class axi4_write_readback_seq #(
       rd.size     = wr.size;
       rd.burst    = wr.burst;
       rd.user     = wr.user;
+      if (randomize_sideband) begin
+        rd.prot   = wr.prot;
+        rd.qos    = wr.qos;
+        rd.region = wr.region;
+        rd.cache  = wr.cache;
+      end
       rd.allocate_payload();
 
       start_item(rd);
@@ -1628,6 +1645,7 @@ class axi4_incr_256b_seq #(
 
   rand int unsigned num_txns = 6;
   rand logic [ADDR_W-1:0] base_addr = 32'h6000;
+  bit full_length = 1'b0;  // 1: every burst is 256 beats (default: random 1..256)
 
   `uvm_object_param_utils(axi4_incr_256b_seq#(ADDR_W, DATA_W, ID_W, USER_W))
 
@@ -1643,7 +1661,7 @@ class axi4_incr_256b_seq #(
       int unsigned size;
 
       size = $clog2(DATA_W/8);
-      len  = $urandom_range(0, 255);
+      len  = full_length ? 255 : $urandom_range(0, 255);
 
       wr = new($sformatf("wr_%0d", t));
       wr.is_write = 1'b1;

@@ -68,6 +68,7 @@ AXI4-Lite is kept as a distinct, standalone interface/example under
 - **Phase-oriented construction**: public address, data-beat, response, and READY-control helpers adapt to the transaction/configuration API
 - **Slave memory**: configurable base/size/wrap, byte backdoor helpers, and selectable unwritten-read behavior (zero/fill/random/X)
 - **Stats** (optional): cycle/handshake/stall counters, outstanding max, basic latency min/mean/max
+- **Callbacks**: `axi4_master_cb` (`pre_send`, `post_send`, in both the simple and pipelined masters), `axi4_slave_cb` (`pick_resp` per AW/AR), `axi4_monitor_cb` (`observed`); exercised by `axi4_b2b_callback_test` and `axi4_b2b_callback_pipelined_test`
 
 ## Debug knobs
 Plusargs (demo-friendly):
@@ -100,3 +101,22 @@ Scoreboard:
 - Gap analyses:
   - `kvips/axi4/docs/avery_gap_analysis.md`
   - `kvips/axi4/docs/questa_gap_analysis.md`
+
+### Master-DUT mode (KVIPS slave against an RTL master)
+
+`examples/uvm_master_dut/` turns the roles around: the DUT is an RTL AXI4
+manager (`tb/dut/axi4_seq_master.sv`, synthesizable, lint-clean with
+`verilator -Wall`) that writes a block of words as INCR bursts and reads them
+back with its own checker. It keeps up to four bursts in flight on separate
+IDs, routes B and R by ID, splits bursts at 4 KB and can throttle
+BREADY/RREADY and gap WVALID. The KVIPS slave agent answers it; the KVIPS
+monitor, protocol checker, scoreboard and assertions check the master's side.
+Twelve tests cover single-beat and 16-beat bursts, outstanding IDs, B
+reordering and R interleaving by the slave, back-pressure, the 4 KB split,
+SLVERR/DECERR counting (range, mid-burst, callback-chosen), corrupted reads
+caught by the RTL checker, and random runs.
+
+```bash
+axi4/examples/uvm_master_dut/sim/regress_verilator.sh
+```
+

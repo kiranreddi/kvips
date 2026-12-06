@@ -1,0 +1,16 @@
+# AXI4-Stream DUT regression (KVIPS master -> axi4_stream_fifo -> KVIPS slave)
+axis_smoke_test
+axis_random_test
+axis_backpressure_test
+axis_ready_delay_test
+axis_gap_test
+axis_interleave_test
+axis_null_bytes_test
+axis_pos_bytes_test
+axis_tuser_test
+axis_long_pkt_test
+axis_throughput_test
+axis_reset_test
+axis_callback_test
+axis_profile_pass_test
+axis_coverage_test

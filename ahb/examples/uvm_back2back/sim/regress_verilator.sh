@@ -45,10 +45,10 @@ for t in "${TESTS[@]}"; do
       ;;
   esac
   if [[ "${FIRST}" -eq 1 ]]; then
-    VERILATOR_REUSE_BUILD=0 "${HERE}/run_verilator.sh" +UVM_TESTNAME="${t}" "${TEST_PLUSARGS[@]}"
+    VERILATOR_REUSE_BUILD=0 "${HERE}/run_verilator.sh" +UVM_TESTNAME="${t}" ${TEST_PLUSARGS[@]+"${TEST_PLUSARGS[@]}"}
     FIRST=0
   else
-    VERILATOR_REUSE_BUILD=1 "${HERE}/run_verilator.sh" +UVM_TESTNAME="${t}" "${TEST_PLUSARGS[@]}"
+    VERILATOR_REUSE_BUILD=1 "${HERE}/run_verilator.sh" +UVM_TESTNAME="${t}" ${TEST_PLUSARGS[@]+"${TEST_PLUSARGS[@]}"}
   fi
   [[ -f "${OUT}/run.log" ]] && cp -f "${OUT}/run.log" "${LOG}"
   if [[ -f "${OUT}/compile.log" ]] && log_has_issue "${OUT}/compile.log"; then

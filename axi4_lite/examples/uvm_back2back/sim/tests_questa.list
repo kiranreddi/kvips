@@ -1,0 +1,37 @@
+# AXI4-Lite back-to-back regression (KVIPS master <-> KVIPS slave)
+axi4l_smoke_test
+axi4l_write_read_test
+axi4l_strobe_test
+axi4l_random_test
+axi4l_aw_first_test
+axi4l_w_first_test
+axi4l_order_random_test
+axi4l_backpressure_test
+axi4l_pipelined_test
+axi4l_max_outstanding_test
+axi4l_decerr_test
+axi4l_reset_test
+axi4l_callback_test
+axi4l_coverage_test
+axi4l_ral_hw_reset_test
+axi4l_ral_bit_bash_test
+axi4l_ral_mem_walk_test
+axi4l_ral_mirror_test
+axi4l_ral_field_test
+axi4l_ral_auto_predict_test
+axi4l_ral_pipelined_test
+axi4l_slverr_test
+axi4l_ral_error_status_test
+# Negative tests: each passes only if its assertion fires
+axi4l_neg_l1_aw_drop_test
+axi4l_neg_l2_w_change_test
+axi4l_neg_l3_b_drop_test
+axi4l_neg_l4_ar_change_test
+axi4l_neg_l5_r_change_test
+axi4l_neg_l6_valid_in_reset_test
+axi4l_neg_l7_x_ready_test
+axi4l_neg_l8_x_rdata_test
+axi4l_neg_l9_exokay_test
+axi4l_neg_l10_b_unsolicited_test
+axi4l_neg_l11_r_unsolicited_test
+axi4l_neg_l12_max_outs_test

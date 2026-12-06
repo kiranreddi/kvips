@@ -1,0 +1,29 @@
+CAPI=2:
+name: kvips:vip:apb:0.2.0
+description: "KVIPS AMBA APB3/APB4/APB5 UVM VIP (needs UVM (IEEE 1800.2) from the simulator)"
+
+filesets:
+  files_sv:
+    depend: [kvips:vip:common]
+    files:
+      - sv/assertions/apb_if_sva.svh: {is_include_file: true}
+      - sv/uvm/apb_agent.svh: {is_include_file: true}
+      - sv/uvm/apb_cfg.svh: {is_include_file: true}
+      - sv/uvm/apb_env.svh: {is_include_file: true}
+      - sv/uvm/apb_master_driver.svh: {is_include_file: true}
+      - sv/uvm/apb_monitor.svh: {is_include_file: true}
+      - sv/uvm/apb_reg_adapter.svh: {is_include_file: true}
+      - sv/uvm/apb_scoreboard.svh: {is_include_file: true}
+      - sv/uvm/apb_sequencer.svh: {is_include_file: true}
+      - sv/uvm/apb_sequences.svh: {is_include_file: true}
+      - sv/uvm/apb_slave_driver.svh: {is_include_file: true}
+      - sv/uvm/apb_transaction.svh: {is_include_file: true}
+      - sv/uvm/apb_txn_logger.svh: {is_include_file: true}
+      - sv/if/apb_if.sv
+      - sv/pkg/apb_types_pkg.sv
+      - sv/pkg/apb_uvm_pkg.sv
+    file_type: systemVerilogSource
+
+targets:
+  default:
+    filesets: [files_sv]

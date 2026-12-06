@@ -18,6 +18,7 @@ command -v xrun >/dev/null 2>&1 || { echo "ERROR: Xcelium xrun not found" >&2; e
 cd "${OUT}"
 rm -rf xcelium.d run.log
 xrun -64bit -sv -timescale 1ns/1ps \
+  +incdir+"${ROOT}/axi4_lite/sv/assertions" \
   "${ROOT}/axi4_lite/sv/if/axi4_lite_if.sv" \
   "${ROOT}/axi4_lite/examples/loopback/axi4_lite_loopback.sv" \
   "${ROOT}/axi4_lite/examples/loopback/tb.sv" \

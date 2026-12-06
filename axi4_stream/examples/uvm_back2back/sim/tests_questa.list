@@ -1,0 +1,25 @@
+# AXI4-Stream back-to-back regression (KVIPS master -> KVIPS slave)
+axis_smoke_test
+axis_random_test
+axis_backpressure_test
+axis_ready_delay_test
+axis_gap_test
+axis_interleave_test
+axis_null_bytes_test
+axis_pos_bytes_test
+axis_tuser_test
+axis_long_pkt_test
+axis_throughput_test
+axis_reset_test
+axis_callback_test
+axis_profile_pass_test
+axis_coverage_test
+# Negative tests: each passes only if its assertion fires
+axis_neg_s1_data_change_test
+axis_neg_s1_valid_drop_test
+axis_neg_s2_valid_in_reset_test
+axis_neg_s3_x_ready_test
+axis_neg_s4_x_data_test
+axis_neg_s5_strb_no_keep_test
+axis_neg_s6_max_pkt_test
+axis_neg_s7_contig_keep_test

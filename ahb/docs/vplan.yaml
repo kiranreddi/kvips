@@ -1,0 +1,173 @@
+# AHB verification plan (AHB-Lite, plus the AHB Full RETRY/SPLIT responses).
+#
+# Every rule names the assertion that checks it, the coverage bins that show
+# the scenario happened, the tests that exercise it, and the negative test
+# that proves the assertion fires.  scripts/check_vplan.py verifies that each
+# name below exists in the sources listed here; CI runs it on every push.
+#
+# Format: a small YAML subset (scalars and inline [a, b] lists) so the checker
+# needs nothing beyond the Python standard library.
+
+protocol: ahb
+spec: AMBA 3 AHB-Lite Protocol Specification; AMBA AHB (AMBA 2) for RETRY/SPLIT
+assertions_file: ahb/sv/assertions/ahb_if_sva.svh
+coverage_file: ahb/sv/uvm/ahb_monitor.svh
+tests_files: [ahb/examples/uvm_back2back/sim/tests_questa.list, ahb/examples/uvm_dut/sim/tests_questa.list, ahb/examples/uvm_master_dut/sim/tests_questa.list]
+
+rules:
+  - id: H1
+    title: Address and control are held while the slave inserts wait states
+    spec_ref: Transfer types; slave transfer responses (wait states)
+    assertion: a_addr_hold_in_wait
+    coverage: [stall, pipelined]
+    tests: [ahb_wait_state_test, ahb_random_stress_test, ahb_dut_wait_state_test]
+    negative: ahb_neg_h1_trans_change_in_wait_test
+
+  - id: H2
+    title: Write data is held while the slave inserts wait states
+    spec_ref: Basic transfers (transfer with wait states)
+    assertion: a_wdata_hold_in_wait
+    coverage: [stall, dir]
+    tests: [ahb_wait_state_test, ahb_dut_wait_state_test]
+    negative: ahb_neg_h2_wdata_change_in_wait_test
+
+  - id: H3
+    title: An error response has HREADY low in its first cycle and high in its second
+    spec_ref: Slave transfer responses (ERROR response)
+    assertion: a_error_two_cycle_first
+    coverage: [resp, dir_x_resp]
+    tests: [ahb_error_response_test, ahb_ral_error_status_test]
+    negative: ahb_neg_h3_err_first_extend_test
+
+  - id: H4
+    title: HREADY high with an error response only in the response's second cycle
+    spec_ref: Slave transfer responses (ERROR response)
+    assertion: a_error_two_cycle_second
+    coverage: [resp, dir_x_resp]
+    tests: [ahb_error_response_test, ahb_full_retry_test, ahb_full_split_test]
+    negative: ahb_neg_h4_err_single_cycle_test
+
+  - id: H5
+    title: The data phase of IDLE or BUSY gets a zero-wait OKAY response
+    spec_ref: Transfer types (IDLE, BUSY)
+    assertion: a_idle_okay_response
+    coverage: [htrans]
+    tests: [ahb_smoke_test, ahb_busy_test, ahb_random_stress_test]
+    negative: ahb_neg_h5_idle_wait_test
+
+  - id: H6
+    title: SEQ only continues a burst, never follows IDLE
+    spec_ref: Transfer types (SEQ)
+    assertion: a_seq_continues_burst
+    coverage: [htrans, hburst]
+    tests: [ahb_incr_burst_test, ahb_busy_test]
+    negative: ahb_neg_h6_seq_after_idle_test
+
+  - id: H7
+    title: A SEQ beat keeps HWRITE, HSIZE, HBURST and HPROT of its burst
+    spec_ref: Burst operation
+    assertion: a_seq_ctrl_matches
+    coverage: [hburst, hsize]
+    tests: [ahb_incr_burst_test, ahb_wrap_burst_test, ahb_random_stress_test]
+    negative: ahb_neg_h7_seq_ctrl_change_test
+
+  - id: H8
+    title: A SEQ address follows from the previous beat (increment or wrap)
+    spec_ref: Burst operation (incrementing and wrapping bursts)
+    assertion: a_seq_addr_next
+    coverage: [hburst]
+    tests: [ahb_incr_burst_test, ahb_wrap_burst_test, ahb_dut_wrap_burst_test]
+    negative: ahb_neg_h8_seq_addr_jump_test
+
+  - id: H9
+    title: An incrementing burst does not cross a 1KB boundary
+    spec_ref: Burst operation (1KB boundary)
+    assertion: a_incr_no_1kb_cross
+    coverage: [hburst]
+    tests: [ahb_boundary_test, ahb_legality_test]
+    negative: ahb_neg_h9_incr_cross_1kb_test
+
+  - id: H10
+    title: Transfers are aligned to HSIZE, which fits the data bus
+    spec_ref: Transfer size; address alignment
+    assertion: a_transfer_alignment_width
+    coverage: [hsize, dir_x_size]
+    tests: [ahb_random_stress_test, ahb_legality_test]
+    negative: ahb_neg_h10_unaligned_test
+
+  - id: H11
+    title: AHB-Lite slaves respond OKAY or ERROR only
+    spec_ref: AHB-Lite slave transfer responses
+    assertion: a_lite_hresp_legal
+    coverage: [resp]
+    tests: [ahb_error_response_test, ahb_full_retry_test, ahb_full_split_test]
+    negative: ahb_neg_h11_retry_in_lite_test
+
+  - id: H12
+    title: No X or Z on address and control during a transfer
+    spec_ref: Signal descriptions
+    assertion: a_known_controls
+    coverage: []
+    tests: [ahb_random_stress_test]
+    negative: ahb_neg_h12_x_ctrl_test
+    note: Needs a 4-state simulator; Verilator is 2-state and logs the negative test as not applicable.
+
+  - id: H13
+    title: No BUSY transfers (opt-in profile, +KVIPS_AHB_ASSERT_STRICT_ON)
+    spec_ref: KVIPS integration profile (not a spec rule)
+    assertion: a_no_busy_by_default
+    coverage: [htrans]
+    tests: [ahb_smoke_test]
+    negative: ahb_neg_h13_busy_profile_test
+
+  - id: H14
+    title: A fixed-length burst has exactly its number of beats unless an error ends it
+    spec_ref: Burst operation; early burst termination
+    assertion: a_fixed_burst_length
+    coverage: [hburst]
+    tests: [ahb_incr_burst_test, ahb_wrap_burst_test, ahb_random_stress_test]
+    negative: ahb_neg_h14_burst_truncate_test
+
+features:
+  - id: F1
+    title: SINGLE, INCR, INCR4/8/16 and WRAP4/8/16 bursts
+    coverage: [hburst]
+    tests: [ahb_incr_burst_test, ahb_wrap_burst_test, ahb_coverage_test]
+
+  - id: F2
+    title: Byte, halfword and word transfers in both directions
+    coverage: [hsize, dir, dir_x_size]
+    tests: [ahb_random_stress_test, ahb_coverage_test]
+
+  - id: F3
+    title: Wait states and pipelined back-to-back transfers
+    coverage: [stall, pipelined]
+    tests: [ahb_wait_state_test, ahb_back_to_back_test, ahb_coverage_test]
+
+  - id: F4
+    title: ERROR responses, and RETRY/SPLIT in AHB Full mode
+    coverage: [resp, dir_x_resp]
+    tests: [ahb_error_response_test, ahb_full_retry_test, ahb_full_split_test]
+
+  - id: F5
+    title: Reset in the middle of traffic
+    coverage: [reset_in_flight]
+    tests: [ahb_reset_recovery_test]
+
+  - id: F6
+    title: Register access through uvm_reg
+    coverage: []
+    tests: [ahb_ral_hw_reset_test, ahb_ral_bit_bash_test, ahb_ral_mem_walk_test, ahb_ral_mirror_test, ahb_ral_field_test, ahb_ral_auto_predict_test, ahb_ral_error_status_test, ahb_ral_wait_state_test]
+
+  - id: F7
+    title: Coverage closure at 100% on the back-to-back bench
+    coverage: []
+    tests: [ahb_coverage_test]
+
+  - id: F8
+    title: Callback hooks on master, slave and monitor
+    tests: [ahb_callback_test]
+
+  - id: F9
+    title: KVIPS slave agent answering an RTL AHB-Lite master (pipelining, INCR4, BUSY, wait states, ERROR, corrupted reads)
+    tests: [ahb_mdut_smoke_test, ahb_mdut_wait_state_test, ahb_mdut_back_to_back_test, ahb_mdut_incr4_test, ahb_mdut_mixed_burst_test, ahb_mdut_busy_test, ahb_mdut_error_test, ahb_mdut_error_burst_test, ahb_mdut_cb_error_test, ahb_mdut_corrupt_read_test, ahb_mdut_random_test]

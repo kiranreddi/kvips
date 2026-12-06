@@ -52,12 +52,16 @@ class ahb_monitor #(
     bit                nonsec;
     bit                lock;
     logic [3:0]        master_id;
+    bit                seq;   // HTRANS = SEQ (otherwise NONSEQ)
   } ctrl_t;
 
-  ctrl_t ctrl_pipe;
   ctrl_t ctrl_data;
 
   int unsigned stall_cnt;
+
+  // Portable coverage (every simulator, Verilator included).
+  kvips_cov_pkg::kvips_cov_model kcov;
+  localparam int MAX_SIZE = (DATA_W >= 1024) ? 7 : $clog2(DATA_W / 8);
 
   // Functional coverage:
   // - Single covergroup to avoid VCS limitations around creating embedded
@@ -115,7 +119,11 @@ class ahb_monitor #(
   endgroup
 `endif
 
+  typedef ahb_monitor#(ADDR_W, DATA_W, HRESP_W, HAS_HMASTLOCK) this_t;
+  typedef ahb_monitor_cb#(ADDR_W, DATA_W, HRESP_W) cb_t;
+
   `uvm_component_param_utils(ahb_monitor#(ADDR_W, DATA_W, HRESP_W, HAS_HMASTLOCK))
+  `uvm_register_cb(this_t, cb_t)
 
   function new(string name, uvm_component parent);
     super.new(name, parent);
@@ -123,6 +131,71 @@ class ahb_monitor #(
 `ifndef VERILATOR
     cg = new();
 `endif
+  endfunction
+
+  function void build_phase(uvm_phase phase);
+    super.build_phase(phase);
+    if (!uvm_config_db#(ahb_cfg#(ADDR_W, DATA_W, HRESP_W, HAS_HMASTLOCK))::get(this, "", "cfg", cfg))
+      `uvm_fatal(RID, "Missing cfg in config DB (key: cfg)")
+    kcov = kvips_cov_pkg::kvips_cov_model::type_id::create({get_parent().get_name(), "_ahb_cov"});
+    kcov.configure();
+    build_kcov();
+  endfunction
+
+  function string size_bin(int unsigned sz);
+    return $sformatf("%0db", 8 << sz);
+  endfunction
+
+  function void build_kcov();
+    string dirs[$];
+    string sizes[$];
+    dirs = '{"read", "write"};
+    for (int i = 0; i <= MAX_SIZE; i++) sizes.push_back(size_bin(i));
+    kcov.add_bins("dir", dirs);
+    kcov.add_bins("hsize", sizes);
+    kcov.add_bins("hburst", '{"single", "incr", "wrap4", "incr4", "wrap8", "incr8", "wrap16", "incr16"});
+    kcov.add_bins("htrans", '{"nonseq", "seq"});
+    kcov.add_bins("stall", '{"0", "1", "2_3", "4_7", "8_plus"});
+    kcov.add_bins("resp", '{"okay", "error"});
+    kcov.add_cross("dir_x_size", dirs, sizes);
+    kcov.add_cross("dir_x_resp", dirs, '{"okay", "error"});
+    kcov.add_bins("pipelined", '{"yes"});
+    kcov.add_cp("reset_in_flight", 0);
+    kcov.add_bins("reset_in_flight", '{"yes"});
+  endfunction
+
+  function string burst_bin(ahb_burst_e b);
+    case (b)
+      AHB_BURST_SINGLE: return "single";
+      AHB_BURST_INCR:   return "incr";
+      AHB_BURST_WRAP4:  return "wrap4";
+      AHB_BURST_INCR4:  return "incr4";
+      AHB_BURST_WRAP8:  return "wrap8";
+      AHB_BURST_INCR8:  return "incr8";
+      AHB_BURST_WRAP16: return "wrap16";
+      default:          return "incr16";
+    endcase
+  endfunction
+
+  function void sample_kcov(ctrl_t c, int unsigned stalls, logic [HRESP_W-1:0] resp, bit pipelined);
+    string d;
+    string r;
+    d = c.write ? "write" : "read";
+    r = (resp == '0) ? "okay" : "error";
+    kcov.hit("dir", d);
+    kcov.hit("hsize", size_bin(int'(c.size)));
+    kcov.hit("hburst", burst_bin(c.burst));
+    kcov.hit("htrans", c.seq ? "seq" : "nonseq");
+    kcov.hit("stall", kvips_cov_pkg::kvips_cov_wait_bin(stalls));
+    kcov.hit("resp", r);
+    kcov.hit_cross("dir_x_size", d, size_bin(int'(c.size)));
+    kcov.hit_cross("dir_x_resp", d, r);
+    if (pipelined) kcov.hit("pipelined", "yes");
+  endfunction
+
+  function void report_phase(uvm_phase phase);
+    super.report_phase(phase);
+    if ((cfg != null) && cfg.monitor_enable && cfg.coverage_enable) kcov.report_check(RID);
   endfunction
 
   function ctrl_t sample_ctrl();
@@ -136,6 +209,7 @@ class ahb_monitor #(
     c.nonsec = `AHB_MON_CB.HNONSEC;
     c.lock  = `AHB_MON_CB.HMASTLOCK;
     c.master_id = `AHB_MON_CB.HMASTER;
+    c.seq   = (`AHB_MON_CB.HTRANS == 2'b11);
     return c;
   endfunction
 
@@ -150,15 +224,12 @@ class ahb_monitor #(
     c.nonsec = 1'b0;
     c.lock  = 1'b0;
     c.master_id = '0;
+    c.seq   = 1'b0;
     return c;
   endfunction
 
   task run_phase(uvm_phase phase);
-`ifdef VERILATOR
-`ifdef KVIPS_AHB_DUT_RAW_TIMING
-    logic [DATA_W-1:0] raw_wdata_sample;
-`endif
-`endif
+    bit accepted_now;
     super.run_phase(phase);
 
     if (!uvm_config_db#(ahb_cfg#(ADDR_W, DATA_W, HRESP_W, HAS_HMASTLOCK))::get(this, "", "cfg", cfg)) begin
@@ -175,47 +246,37 @@ class ahb_monitor #(
       forever @(`AHB_MON_EVT);
     end
 
-    ctrl_pipe = clear_ctrl();
     ctrl_data = clear_ctrl();
     stall_cnt = 0;
 
     @(posedge vif.HCLK);
     while (!vif.HRESETn) begin
       @(posedge vif.HCLK);
-      ctrl_pipe = clear_ctrl();
       ctrl_data = clear_ctrl();
       stall_cnt = 0;
     end
 
+    // Every value is the one sampled at the rising edge.  An address phase
+    // is accepted at an edge with HREADY high; its data phase completes at
+    // the next edge with HREADY high, where HRESP, HRDATA and HWDATA belong
+    // to it.
     forever begin
       @(`AHB_MON_EVT);
-`ifdef VERILATOR
-`ifdef KVIPS_AHB_DUT_RAW_TIMING
-      // HWDATA is driven in the active/update slot after the edge. Capture
-      // the data-phase value before that update; HRDATA is sampled after the
-      // DUT NBA below.
-      raw_wdata_sample = vif.HWDATA;
-      // Raw-interface DUT outputs settle in the NBA/update slot. Sample
-      // after that slot so a responder stall is not mistaken for a second
-      // acceptance of the held address/control phase.
-      #2ns;
-`endif
-`endif
 
       if (!vif.HRESETn) begin
-        ctrl_pipe = clear_ctrl();
+        if (cfg.coverage_enable && ctrl_data.valid) kcov.hit("reset_in_flight", "yes");
         ctrl_data = clear_ctrl();
         stall_cnt = 0;
         continue;
       end
 
-      if (!`AHB_MON_CB.HREADY) begin
-        // Stalling the current data phase.
+      if (`AHB_MON_CB.HREADY !== 1'b1) begin
         if (ctrl_data.valid) stall_cnt++;
         continue;
       end
 
-      // Data phase completion for ctrl_data
+      accepted_now = (`AHB_MON_CB.HSEL === 1'b1) && (`AHB_MON_CB.HTRANS[1] === 1'b1);
+
       if (ctrl_data.valid) begin
         ahb_item#(ADDR_W, DATA_W, HRESP_W) t;
         t = ahb_item#(ADDR_W, DATA_W, HRESP_W)::type_id::create("t");
@@ -231,27 +292,16 @@ class ahb_monitor #(
         t.post_randomize();
         t.wait_cycles[0] = stall_cnt;
         t.resp[0]        = `AHB_MON_CB.HRESP;
-        if (ctrl_data.write) begin
-`ifdef VERILATOR
-`ifdef KVIPS_AHB_DUT_RAW_TIMING
-          if (ctrl_data.burst == AHB_BURST_SINGLE)
-            t.wdata[0] = raw_wdata_sample;
-          else
-            t.wdata[0] = `AHB_MON_CB.HWDATA;
-`else
-          t.wdata[0] = `AHB_MON_CB.HWDATA;
-`endif
-`else
-          t.wdata[0] = `AHB_MON_CB.HWDATA;
-`endif
-        end else begin
-          t.rdata[0] = `AHB_MON_CB.HRDATA;
-        end
+        if (ctrl_data.write) t.wdata[0] = `AHB_MON_CB.HWDATA;
+        else                 t.rdata[0] = `AHB_MON_CB.HRDATA;
+        `uvm_do_callbacks(this_t, cb_t, observed(this, t))
         ap.write(t);
 
         if (cfg.coverage_enable) begin
+          // Pipelined: the next address phase is accepted as this one completes.
+          sample_kcov(ctrl_data, stall_cnt, `AHB_MON_CB.HRESP, accepted_now);
 `ifndef VERILATOR
-          cg.sample(ctrl_data.write, ctrl_data.size, ctrl_data.burst, stall_cnt, ahb_resp_e'(vif.HRESP));
+          cg.sample(ctrl_data.write, ctrl_data.size, ctrl_data.burst, stall_cnt, ahb_resp_e'(`AHB_MON_CB.HRESP));
 `endif
         end
         if (cfg.trace_enable) begin
@@ -259,10 +309,8 @@ class ahb_monitor #(
         end
       end
 
-      // Shift pipeline (ready cycle)
       stall_cnt = 0;
-      ctrl_data = ctrl_pipe;
-      ctrl_pipe = sample_ctrl();
+      ctrl_data = sample_ctrl();
     end
   endtask
 

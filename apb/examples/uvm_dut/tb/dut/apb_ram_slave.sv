@@ -125,7 +125,8 @@ module apb_ram_slave #(
           wait_count <= wait_count - 1'b1;
         end else begin
           PREADY <= 1'b1;
-          if (!transfer_in_range(pending_addr, pending_strb)) begin
+          // PSTRB is low during a read (APB4), so a read checks every lane.
+          if (!transfer_in_range(pending_addr, pending_write ? pending_strb : {STRB_W{1'b1}})) begin
             PSLVERR <= 1'b1;
             PRDATA  <= '0;
           end else if (pending_write) begin

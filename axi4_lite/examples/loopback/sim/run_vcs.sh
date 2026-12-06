@@ -18,6 +18,7 @@ command -v vcs >/dev/null 2>&1 || { echo "ERROR: VCS not found" >&2; exit 127; }
 cd "${OUT}"
 rm -rf simv csrc simv.daidir ucli.key compile.log run.log
 vcs -full64 -sverilog -timescale=1ns/1ps \
+  +incdir+"${ROOT}/axi4_lite/sv/assertions" \
   "${ROOT}/axi4_lite/sv/if/axi4_lite_if.sv" \
   "${ROOT}/axi4_lite/examples/loopback/axi4_lite_loopback.sv" \
   "${ROOT}/axi4_lite/examples/loopback/tb.sv" \

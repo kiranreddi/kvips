@@ -1,0 +1,46 @@
+name: AXI4-Lite DUT CI
+
+on:
+  push:
+    branches: [ main, develop ]
+    paths:
+      - 'axi4_lite/**'
+      - 'common/**'
+      - 'third_party/uvm/**'
+      - '.github/workflows/axi4-lite-dut-verilator.yml'
+      - '.github/verilator-version'
+      - '.github/actions/setup-verilator/**'
+  pull_request:
+    branches: [ main ]
+    paths:
+      - 'axi4_lite/**'
+      - 'common/**'
+      - 'third_party/uvm/**'
+      - '.github/workflows/axi4-lite-dut-verilator.yml'
+  workflow_dispatch:
+
+jobs:
+  axi4-lite-dut:
+    name: AXI4-Lite DUT (Verilator)
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v7
+
+      - name: Setup Verilator
+        uses: ./.github/actions/setup-verilator
+
+      - name: Run AXI4-Lite DUT Regressions
+        run: |
+          cd axi4_lite/examples/uvm_dut/sim
+          chmod +x run_verilator.sh regress_verilator.sh
+          export VERILATOR_JOBS=$(nproc)
+          ./regress_verilator.sh
+
+      - name: Archive Results
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: axi4-lite-dut-verilator-results
+          path: axi4_lite/examples/uvm_dut/sim/out/verilator/

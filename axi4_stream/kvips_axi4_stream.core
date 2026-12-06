@@ -1,0 +1,25 @@
+CAPI=2:
+name: kvips:vip:axi4_stream:0.2.0
+description: "KVIPS AMBA AXI4-Stream UVM VIP (needs UVM (IEEE 1800.2) from the simulator)"
+
+filesets:
+  files_sv:
+    depend: [kvips:vip:common]
+    files:
+      - sv/assertions/axi4_stream_if_sva.svh: {is_include_file: true}
+      - sv/uvm/axi4_stream_agent.svh: {is_include_file: true}
+      - sv/uvm/axi4_stream_cfg.svh: {is_include_file: true}
+      - sv/uvm/axi4_stream_master_driver.svh: {is_include_file: true}
+      - sv/uvm/axi4_stream_monitor.svh: {is_include_file: true}
+      - sv/uvm/axi4_stream_scoreboard.svh: {is_include_file: true}
+      - sv/uvm/axi4_stream_sequences.svh: {is_include_file: true}
+      - sv/uvm/axi4_stream_slave_driver.svh: {is_include_file: true}
+      - sv/uvm/axi4_stream_transaction.svh: {is_include_file: true}
+      - sv/if/axi4_stream_if.sv
+      - sv/pkg/axi4_stream_types_pkg.sv
+      - sv/pkg/axi4_stream_uvm_pkg.sv
+    file_type: systemVerilogSource
+
+targets:
+  default:
+    filesets: [files_sv]
