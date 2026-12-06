@@ -44,7 +44,7 @@ interface assertions that also run under Verilator.
 
 ### Running
 
-Verilator (5.048, as in CI):
+Verilator (5.054, as in CI):
 
 ```bash
 axi4_stream/examples/uvm_back2back/sim/regress_verilator.sh

@@ -86,7 +86,7 @@ KVIPS is an open-source SystemVerilog UVM verification IP suite for AMBA protoco
 <td>
 
 ### 🛠️ **Tooling**
-- Verilator 5.048 (CI regressions + portable lint)
+- Verilator 5.054 (CI regressions + portable lint)
 - GitHub Actions (lint, regressions, Pages)
 - Commercial Questa, VCS, and Xcelium scripts with evidence-gated AXI4/APB4/AHB DUT regressions
 
@@ -349,7 +349,7 @@ seq.start(env.axi_master.sequencer);
 
 | Simulator | Version (examples) | CI status | Notes |
 |-----------|-------------------|-----------|-------|
-| Verilator | 5.048 | Regressions + lint in GitHub Actions | Primary open-source validation path |
+| Verilator | 5.054 | Regressions + lint in GitHub Actions | Primary open-source validation path |
 | Siemens Questa | 2025.3_2 | AXI4/APB4/AHB DUT evidence gate | Run `make -C <proto>/examples questa` or `regress-rtl-questa` |
 | Synopsys VCS | 2025.06_1 | AXI4/APB4/AHB DUT evidence gate | Run `make -C <proto>/examples vcs` or `regress-rtl-vcs` |
 | Cadence Xcelium | 25.03.007 | AXI4/APB4/AHB DUT evidence gate | Run `make -C <proto>/examples xcelium` or `regress-rtl-xcelium` |
