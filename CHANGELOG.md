@@ -5,6 +5,15 @@ All notable changes to KVIPS. Dates are release dates; the format follows
 
 ## [Unreleased]
 
+### Added
+- AXI4 system scoreboard (`axi4_sys_scoreboard`) for an interconnect with N
+  managers and M subordinates: checks routing against an address map, payload
+  and response integrity, ID extension, lost or invented transactions, and
+  exclusive access across managers. Example bench
+  `axi4/examples/uvm_interconnect/` with an RTL 2x2 crossbar, four positive
+  tests, and seven negative tests (six crossbar faults and one checker-level
+  test of the exclusive model). Runs in the AXI4 DUT CI job.
+
 ## [0.2.1]
 
 ### Changed
