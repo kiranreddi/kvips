@@ -1,9 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")" && git rev-parse --show-toplevel)"
-if [[ -x /opt/verilator-5.048/bin/verilator ]]; then
-  export PATH="/opt/verilator-5.048/bin:${PATH}"
-fi
+# The runner picks KVIPS_VERILATOR_BIN or the newest /opt/verilator-*/bin itself.
 VENV="${ROOT}/.venv-cocotb"
 if [[ ! -x "${VENV}/bin/python" ]]; then
   python3 -m venv "${VENV}"

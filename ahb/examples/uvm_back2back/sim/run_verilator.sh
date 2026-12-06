@@ -110,4 +110,6 @@ done
 [[ "$HAVE_VERBOSITY" -eq 0 ]] && EXTRA_ARGS+=("+UVM_VERBOSITY=UVM_LOW")
 [[ "$HAVE_NO_RELNOTES" -eq 0 ]] && EXTRA_ARGS+=("+UVM_NO_RELNOTES")
 
-"${BIN}" "${EXTRA_ARGS[@]}" | tee "${OUT}/run.log"
+# shellcheck disable=SC1091
+source "${ROOT}/scripts/kvips-run.sh"
+kvips_exec "${BIN}" "${OUT}" "${EXTRA_ARGS[@]}"
