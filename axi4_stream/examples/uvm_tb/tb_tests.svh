@@ -556,6 +556,15 @@ class axis_coverage_test extends axis_base_test;
     d = axis_pkts_seq::type_id::create("cov_sizes");
     for (int i = 1; i <= 2 * BYTES; i++) d.add(i);
     run_seq(d);
+    // Phase 6: a gap of exactly one cycle in multi-beat packets.  The random
+    // phases hit this bin only on some seeds, so it is directed.
+    m_cfg.min_gap = 1;
+    m_cfg.max_gap = 1;
+    d = axis_pkts_seq::type_id::create("cov_gap1");
+    for (int i = 0; i < 4; i++) d.add(3 * BYTES);
+    run_seq(d);
+    m_cfg.min_gap = 0;
+    m_cfg.max_gap = 0;
   endtask
 endclass
 

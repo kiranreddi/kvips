@@ -350,8 +350,15 @@ class axi4_lite_slave_driver #(
     repeat (cfg.fault_delay) @(posedge vif.aclk);
     forever begin
       @(negedge vif.aclk);
-      if (is_b && (vif.bvalid !== 1'b1) && (aw_fifo.size() == 0) && (w_fifo.size() == 0)) break;
-      if (!is_b && (vif.rvalid !== 1'b1) && (ar_fifo.size() == 0)) break;
+      // Nothing may be outstanding on the bus, by the interface's own count:
+      // a request accepted this cycle may not be in this driver's queue yet,
+      // and a response to it would then be legal, not unsolicited.
+      if (is_b && (vif.bvalid !== 1'b1) && (aw_fifo.size() == 0) && (w_fifo.size() == 0) &&
+          (vif.awvalid !== 1'b1) && (vif.wvalid !== 1'b1) &&
+          (vif.kvips_axi4l_b_cnt == vif.kvips_axi4l_aw_cnt) && (vif.kvips_axi4l_b_cnt == vif.kvips_axi4l_w_cnt)) break;
+      if (!is_b && (vif.rvalid !== 1'b1) && (ar_fifo.size() == 0) &&
+          (vif.arvalid !== 1'b1) &&
+          (vif.kvips_axi4l_r_cnt == vif.kvips_axi4l_ar_cnt)) break;
     end
     void'(fault_now(cfg.fault));
     if (is_b) begin
