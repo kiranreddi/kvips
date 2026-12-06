@@ -89,6 +89,7 @@ KVIPS is an open-source SystemVerilog UVM verification IP suite for AMBA protoco
 - Verilator 5.054 (CI regressions + portable lint)
 - GitHub Actions (lint, regressions, Pages)
 - Commercial Questa, VCS, and Xcelium scripts with evidence-gated AXI4/APB4/AHB DUT regressions
+- `scripts/kvips_txview.py`: decodes APB, AHB and AXI4 transactions from any VCD (text, CSV, JSON, or an HTML page with a timeline); see below
 
 </td>
 <td>
@@ -365,6 +366,30 @@ All automation runs on **GitHub Actions**:
 - **Local** — `make test-smoke`, `make test-verilator`, `make docs-build`, `make clean-all`
 
 ---
+
+### Read transactions out of a waveform
+
+`scripts/kvips_txview.py` turns a VCD into a list of protocol transactions, so
+you can see what happened on the bus without reading a waveform by eye. It
+finds the protocol from the signal names, samples each signal just before the
+rising clock edge, and reports direction, address, data, wait cycles and
+response. It needs only Python 3.
+
+```bash
+# dump waves (the KVIPS tops honour +KVIPS_WAVES), then:
+python3 scripts/kvips_txview.py waves.vcd                    # text table
+python3 scripts/kvips_txview.py waves.vcd --html view.html   # table + timeline page
+python3 scripts/kvips_txview.py waves.vcd --csv tx.csv --json tx.json --quiet
+```
+
+APB gives one row per transfer with its wait states. AHB groups beats into
+bursts (SINGLE, INCR4, WRAP8, and so on) and counts the stalls. AXI4 pairs
+AW, W and B by ID and AR with its R beats, so interleaved and out-of-order
+responses come out right. It is a post-simulation viewer, not an interactive
+debugger: it does not read the UVM database or follow signals across
+hierarchy. `python3 -m unittest scripts/test_kvips_txview.py` checks it against
+small synthetic dumps and against real Verilator dumps whose counts match the
+UVM scoreboard of the same run.
 
 ## 🔬 Verilator Pre-Commit Integration
 

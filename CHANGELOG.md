@@ -6,6 +6,10 @@ All notable changes to KVIPS. Dates are release dates; the format follows
 ## [Unreleased]
 
 ### Added
+- `scripts/kvips_txview.py`: decodes APB, AHB and AXI4 transactions from a VCD
+  (text, CSV, JSON or an HTML page with a timeline). Tested on synthetic dumps
+  and on real Verilator dumps whose counts match the UVM scoreboard. CI job
+  `Transaction Viewer Tests`.
 - AXI4 system scoreboard (`axi4_sys_scoreboard`) for an interconnect with N
   managers and M subordinates: checks routing against an address map, payload
   and response integrity, ID extension, lost or invented transactions, and
