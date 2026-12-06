@@ -405,6 +405,56 @@ class ahb_coverage_test extends ahb_b2b_base_test;
   endtask
 endclass
 
+// Sends one prepared item.
+class ahb_seq_item_seq #(int ADDR_W = 32, int DATA_W = 32, int HRESP_W = 2) extends ahb_base_seq#(ADDR_W, DATA_W, HRESP_W);
+  `uvm_object_param_utils(ahb_seq_item_seq#(ADDR_W, DATA_W, HRESP_W))
+  ahb_item#(ADDR_W, DATA_W, HRESP_W) item;
+  function new(string name = "ahb_seq_item_seq"); super.new(name); endfunction
+  task body();
+    start_item(item);
+    finish_item(item);
+  endtask
+endclass
+
+// Undefined-length INCR bursts that start close to the end of a 1 KB block.
+// The master re-draws the length of an INCR burst, so it must keep the new
+// length inside the block (AHB forbids a burst crossing a 1 KB boundary).
+// This also covers a WRAP burst sent as INCR when wrapping is off.
+class ahb_incr_1kb_clamp_test extends ahb_b2b_base_test;
+  `uvm_component_utils(ahb_incr_1kb_clamp_test)
+  function new(string name, uvm_component parent); super.new(name, parent); endfunction
+  virtual function void post_build_cfg();
+    m_cfg.allow_wrap    = 1'b0;
+    m_cfg.max_incr_len  = 16;
+  endfunction
+  task run_phase(uvm_phase phase);
+    ahb_sequencer#(ADDR_W, DATA_W, HRESP_W) seqr;
+    phase.raise_objection(this);
+    seqr = env.get_master_sequencer(0);
+    for (int i = 0; i < 60; i++) begin
+      ahb_item#(ADDR_W, DATA_W, HRESP_W) tr;
+      ahb_seq_item_seq#(ADDR_W, DATA_W, HRESP_W) seq;
+      tr = ahb_item#(ADDR_W, DATA_W, HRESP_W)::type_id::create($sformatf("tr_%0d", i));
+      tr.write = (i % 2 == 0);
+      tr.size  = AHB_SIZE_8;
+      // Byte transfers in the last 12 bytes of a block, for all 4 blocks.
+      tr.addr  = ADDR_W'(((i / 2) % 4) * 1024 + 1012 + ((i / 8) % 12));
+      tr.burst = (i % 3 == 0) ? AHB_BURST_WRAP4 : AHB_BURST_INCR;
+      tr.len   = 4;
+      tr.prot  = 4'h0;
+      tr.lock  = 1'b0;
+      if (tr.write) begin
+        tr.wdata = new[4];
+        foreach (tr.wdata[j]) tr.wdata[j] = $urandom();
+      end
+      seq = new("one");
+      seq.item = tr;
+      seq.start(seqr);
+    end
+    phase.drop_objection(this);
+  endtask
+endclass
+
 class ahb_busy_test extends ahb_b2b_base_test;
   `uvm_component_utils(ahb_busy_test)
   function new(string name, uvm_component parent); super.new(name, parent); endfunction

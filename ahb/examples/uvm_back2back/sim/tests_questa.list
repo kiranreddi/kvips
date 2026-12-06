@@ -24,6 +24,7 @@ ahb_ral_error_status_test
 ahb_ral_wait_state_test
 ahb_coverage_test
 ahb_callback_test
+ahb_incr_1kb_clamp_test
 ahb_neg_h1_trans_change_in_wait_test
 ahb_neg_h2_wdata_change_in_wait_test
 ahb_neg_h3_err_first_extend_test
