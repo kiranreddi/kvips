@@ -68,6 +68,18 @@ package tb_pkg;
       uvm_root::get().set_report_severity_id_action(UVM_INFO, "UVM/COMP/NAMECHECK", UVM_NO_ACTION);
 `endif
       if (!uvm_config_db#(virtual axi4_ic_ctrl_if)::get(this, "", "ctrl", ctrl)) `uvm_fatal("IC", "missing ctrl")
+      // Planted fault for triage experiments: +KVIPS_IC_FAULT_AT_SEED=N flips a
+      // read-data bit in the crossbar, but only in a run whose
+      // +verilator+seed+N is the same N.  Every other seed stays clean, so a
+      // regression over many seeds has exactly one known-bad seed.
+      begin
+        int unsigned plant_seed, run_seed;
+        if ($value$plusargs("KVIPS_IC_FAULT_AT_SEED=%d", plant_seed) &&
+            $value$plusargs("verilator+seed+%d", run_seed) && (plant_seed == run_seed)) begin
+          fault_id = 3;
+          `uvm_info("IC", $sformatf("planted fault 3 is armed for seed %0d", run_seed), UVM_LOW)
+        end
+      end
       ctrl.fault = fault_id;
       if (!uvm_config_db#(vif_t)::get(this, "", "vif_m0", vif_m[0])) `uvm_fatal("IC", "missing vif_m0")
       if (!uvm_config_db#(vif_t)::get(this, "", "vif_m1", vif_m[1])) `uvm_fatal("IC", "missing vif_m1")
