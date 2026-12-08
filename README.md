@@ -89,6 +89,8 @@ KVIPS is an open-source SystemVerilog UVM verification IP suite for AMBA protoco
 - Verilator 5.054 (CI regressions + portable lint)
 - GitHub Actions (lint, regressions, Pages)
 - Commercial Questa, VCS, and Xcelium scripts with evidence-gated AXI4/APB4/AHB DUT regressions
+- `scripts/kvips_txview.py`: decodes APB, AHB and AXI4 transactions from any VCD (text, CSV, JSON, or an HTML page with a timeline); see below
+- Seeds and run records for every simulation, and a regression runner whose output Sentinel DV can triage: [docs/regression-manifest.md](docs/regression-manifest.md), [docs/sentinel-dv.md](docs/sentinel-dv.md)
 
 </td>
 <td>
@@ -366,6 +368,48 @@ All automation runs on **GitHub Actions**:
 
 ---
 
+### Read transactions out of a waveform
+
+`scripts/kvips_txview.py` turns a VCD into a list of protocol transactions, so
+you can see what happened on the bus without reading a waveform by eye. It
+finds the protocol from the signal names, samples each signal just before the
+rising clock edge, and reports direction, address, data, wait cycles and
+response. It needs only Python 3.
+
+```bash
+# dump waves (the KVIPS tops honour +KVIPS_WAVES), then:
+python3 scripts/kvips_txview.py waves.vcd                    # text table
+python3 scripts/kvips_txview.py waves.vcd --html view.html   # table + timeline page
+python3 scripts/kvips_txview.py waves.vcd --csv tx.csv --json tx.json --quiet
+```
+
+APB gives one row per transfer with its wait states. AHB groups beats into
+bursts (SINGLE, INCR4, WRAP8, and so on) and counts the stalls. AXI4 pairs
+AW, W and B by ID and AR with its R beats, so interleaved and out-of-order
+responses come out right. It is a post-simulation viewer, not an interactive
+debugger: it does not read the UVM database or follow signals across
+hierarchy. `python3 -m unittest scripts/test_kvips_txview.py` checks it against
+small synthetic dumps and against real Verilator dumps whose counts match the
+UVM scoreboard of the same run.
+
+### Seeds, run records and triage
+
+Every simulation started through a bench's `run_verilator.sh` writes a run record
+(`run.json`: test, seed, result, start and finish time, simulator version, git
+commit) and a log with a `Date:` header, the seed, and a final `PASS` or `FAIL`
+line. Give a run a seed with `KVIPS_SEED=7`:
+
+```bash
+KVIPS_SEED=7 axi4/examples/uvm_interconnect/sim/run_verilator.sh +UVM_TESTNAME=axi4_ic_smoke_test
+```
+
+`scripts/kvips_regress_bundle.py` runs a bench over tests and seeds and collects
+the results in one folder, and `scripts/kvips_sentinel.py` indexes that folder
+with [Sentinel DV](https://github.com/kiranreddi/sentinel-dv) and checks it
+against the run records. Details, what was measured and the limits:
+[docs/regression-manifest.md](docs/regression-manifest.md) and
+[docs/sentinel-dv.md](docs/sentinel-dv.md).
+
 ## 🔬 Verilator Pre-Commit Integration
 
 KVIPS uses Verilator's pre-commit hook for automated linting:
@@ -374,7 +418,7 @@ KVIPS uses Verilator's pre-commit hook for automated linting:
 # .pre-commit-config.yaml
 repos:
   - repo: https://github.com/verilator/verilator
-    rev: v5.026
+    rev: v5.054
     hooks:
       - id: verilator
 ```

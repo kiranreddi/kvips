@@ -1,0 +1,48 @@
+name: Script Checks
+
+on:
+  push:
+    branches: [ main, develop ]
+    paths:
+      - 'scripts/**'
+      - '.github/verilator-version'
+      - '.github/actions/setup-cocotb/**'
+      - '.devcontainer/**'
+      - '.pre-commit-config.yaml'
+      - '**/README.md'
+      - 'docs/getting-started.md'
+      - '.github/workflows/script-checks.yml'
+  pull_request:
+    branches: [ main ]
+    paths:
+      - 'scripts/**'
+      - '.github/verilator-version'
+      - '.github/actions/setup-cocotb/**'
+      - '.devcontainer/**'
+      - '.pre-commit-config.yaml'
+      - '**/README.md'
+      - 'docs/getting-started.md'
+      - '.github/workflows/script-checks.yml'
+  workflow_dispatch:
+
+jobs:
+  scripts:
+    name: Version pins agree and script tests pass
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v7
+
+      - name: Install Sentinel DV (for the integration tests)
+        run: |
+          python3 -m venv .sdv
+          .sdv/bin/pip install "sentinel-dv==2.3.1"
+
+      - name: Verilator and cocotb versions agree everywhere
+        run: python3 scripts/check_versions.py
+
+      - name: Script tests (the Sentinel DV tests must run, not skip)
+        env:
+          KVIPS_REQUIRE_SENTINEL: "1"
+        run: .sdv/bin/python -W error -m unittest discover -s scripts -p 'test_*.py' -v

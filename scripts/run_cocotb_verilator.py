@@ -9,6 +9,57 @@ import sys
 from pathlib import Path
 from typing import Sequence
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import kvips_manifest as km  # noqa: E402
+
+
+def find_verilator_bin() -> Path | None:
+    """KVIPS_VERILATOR_BIN (a bin directory or the executable), else the newest
+    /opt/verilator-*/bin, else None (use PATH)."""
+    env = os.environ.get("KVIPS_VERILATOR_BIN")
+    if env:
+        p = Path(env)
+        # Either the bin directory or the verilator executable itself.
+        if p.is_dir():
+            return p
+        if p.is_file():
+            return p.parent
+        print(f"kvips: KVIPS_VERILATOR_BIN={env} is neither a directory nor a file; using PATH", file=sys.stderr)
+        return None
+
+    def key(p: Path):
+        try:
+            return tuple(int(x) for x in p.parent.name.split("-", 1)[1].split("."))
+        except (IndexError, ValueError):
+            return (0,)
+
+    hits = sorted(Path("/opt").glob("verilator-*/bin"), key=key, reverse=True)
+    return hits[0] if hits else None
+
+
+def verilator_version() -> str:
+    import subprocess
+
+    try:
+        out = subprocess.check_output(["verilator", "--version"], text=True)
+        return " ".join(out.split()[:2])
+    except (OSError, subprocess.CalledProcessError):
+        return "unknown"
+
+
+def read_results(path: Path) -> dict:
+    """Counts and per-test results from cocotb's xUnit file."""
+    import xml.etree.ElementTree as ET
+
+    tests, failed = [], 0
+    if path.exists():
+        for tc in ET.parse(path).getroot().iter("testcase"):
+            bad = tc.find("failure") is not None or tc.find("error") is not None
+            skipped = tc.find("skipped") is not None
+            tests.append({"name": tc.get("name"), "result": "fail" if bad else ("skip" if skipped else "pass")})
+            failed += 1 if bad else 0
+    return {"tests": tests, "failed": failed}
+
 
 def ensure_uvm(root: Path) -> Path:
     import subprocess
@@ -50,12 +101,24 @@ def main() -> int:
     ap.add_argument("--testcase", default=None, help="Optional single cocotb test name")
     ap.add_argument("--jobs", type=int, default=max(1, (os.cpu_count() or 2) // 2))
     ap.add_argument("--waves", action="store_true")
+    ap.add_argument("--seed", default=None,
+                    help="random seed for cocotb and Verilator (default: KVIPS_SEED, else the tools' own)")
     args = ap.parse_args()
+    seed_source = "arg" if args.seed is not None else ("env" if os.environ.get("KVIPS_SEED") else "default")
+    if args.seed is None:
+        args.seed = os.environ.get("KVIPS_SEED", "")
+    seed = None
+    if args.seed:
+        try:
+            seed = km.valid_seed(args.seed)
+        except ValueError as e:
+            print(f"kvips: {e}", file=sys.stderr)
+            return 2
 
     root = Path(__file__).resolve().parents[1]
     os.environ["KVIPS_ROOT"] = str(root)
-    vbin = Path("/opt/verilator-5.048/bin")
-    if vbin.is_dir():
+    vbin = find_verilator_bin()
+    if vbin is not None and vbin.is_dir():
         os.environ["PATH"] = f"{vbin}:{os.environ.get('PATH', '')}"
 
     py_path = root / "common" / "cocotb" / "python"
@@ -156,6 +219,8 @@ def main() -> int:
     toplevel = "tb_top" if args.protocol == "apb" else "top"
 
     plusargs = ["+UVM_NO_RELNOTES", "+UVM_VERBOSITY=UVM_LOW"]
+    if seed is not None:
+        plusargs.append(f"+verilator+seed+{seed}")
     if args.protocol == "apb":
         plusargs.append("+APB_PROTOCOL=APB4")
 
@@ -175,20 +240,55 @@ def main() -> int:
     # Also mark clk/rst public via plusargs? cocotb needs rising_edge on bridge.clk
     # bridge.clk is a port — make top-level clocks public with verilator public in top.
 
-    runner.test(
-        hdl_toplevel=toplevel,
-        test_module=test_module,
-        testcase=args.testcase,
-        build_dir=str(build_dir),
-        plusargs=plusargs,
-        waves=args.waves,
-        verbose=True,
-        extra_env={
-            "KVIPS_ROOT": str(root),
-            "PYTHONPATH": os.environ["PYTHONPATH"],
-        },
-    )
-    return 0
+    import cocotb
+
+    started_t = km.now_iso()
+    error = None
+    try:
+        runner.test(
+            hdl_toplevel=toplevel,
+            test_module=test_module,
+            testcase=args.testcase,
+            build_dir=str(build_dir),
+            plusargs=plusargs,
+            waves=args.waves,
+            verbose=True,
+            seed=seed,
+            extra_env={
+                "KVIPS_ROOT": str(root),
+                "PYTHONPATH": os.environ["PYTHONPATH"],
+            },
+        )
+    except Exception as exc:  # cocotb raises when a test fails; the record is still wanted
+        error = exc
+
+    res = read_results(build_dir / "results.xml")
+    ok = error is None and res["tests"] and res["failed"] == 0
+    record = {
+        "schema": km.SCHEMA,
+        "framework": "cocotb",
+        "test": test_module,
+        "bench": f"{args.protocol}/examples/cocotb_dut",
+        "seed": seed,
+        "seed_source": seed_source,
+        "result": "pass" if ok else "fail",
+        "started_at": started_t,
+        "finished_at": km.now_iso(),
+        "simulator": dict(zip(("name", "version"), (verilator_version().split(" ", 1) + [None])[:2])),
+        "cocotb": {"version": cocotb.__version__},
+        "tests": res["tests"],
+        "git": km.git_info(str(root)),
+        "platform": {"system": os.uname().sysname, "machine": os.uname().machine},
+    }
+    import json
+
+    (build_dir / "run.json").write_text(json.dumps(record, indent=2) + "\n")
+    print(f"KVIPS result: {record['result']} seed={seed if seed is not None else 'default'} "
+          f"tests={len(res['tests'])} failed={res['failed']} cocotb={cocotb.__version__} "
+          f"simulator={verilator_version()}")
+    if error is not None:
+        raise error
+    return 0 if ok else 1
 
 
 if __name__ == "__main__":

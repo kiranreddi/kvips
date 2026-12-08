@@ -120,3 +120,44 @@ caught by the RTL checker, and random runs.
 axi4/examples/uvm_master_dut/sim/regress_verilator.sh
 ```
 
+### Interconnect verification (system scoreboard)
+
+`examples/uvm_interconnect/` puts two KVIPS manager agents, an RTL crossbar
+(`tb/dut/axi4_xbar_2x2.sv`) and two KVIPS subordinate agents in one bench.
+Every port has its own monitor, protocol checker and SVA rules, and
+`axi4_sys_scoreboard` (`sv/uvm/axi4_sys_scoreboard.svh`) pairs each transaction
+a manager issued with the one that came out of the interconnect. It checks:
+
+| Check | What it catches |
+|---|---|
+| route | a transaction that left through the wrong subordinate, given the address map |
+| payload | changed address, length, size, burst, lock, cache, prot, qos, region, write data or strobes |
+| response | changed write response, read data or read response |
+| ID | an ID towards the subordinate that is not `{manager index, manager ID}` |
+| lost | a transaction that never came out, or came out without being issued |
+| exclusive | an exclusive store that returns EXOKAY (or OKAY) when the reservation did not (or did) survive other managers' writes (assumes the interconnect completes transactions in the order its subordinates served them) |
+
+The scoreboard is not tied to this crossbar: give it an address map
+(`add_region`), the manager and subordinate counts, and connect each monitor to
+`m_in[i]` or `s_in[j]`. The example crossbar handles one transaction at a time
+(round-robin between managers) and decodes one address bit, so it shows how to
+use the scoreboard and is not a performance model.
+
+| Test | What it shows |
+|---|---|
+| `axi4_ic_smoke_test` | each manager works in its own subordinate |
+| `axi4_ic_cross_test` | both managers reach both subordinates |
+| `axi4_ic_contention_test` | both managers on one subordinate that stalls |
+| `axi4_ic_exclusive_test` | exclusive load and store with and without another manager's write in between, and two managers using the same ID |
+| `axi4_ic_neg_misroute_test` | crossbar sends writes to the wrong subordinate: route errors only |
+| `axi4_ic_neg_wdata_test` | crossbar flips a write data bit: payload errors only |
+| `axi4_ic_neg_rdata_test` | crossbar flips a read data bit: response errors only |
+| `axi4_ic_neg_id_test` | crossbar does not extend the ID: ID errors only |
+| `axi4_ic_neg_resp_test` | crossbar turns OKAY into SLVERR: response errors only |
+| `axi4_ic_neg_swallow_test` | crossbar swallows writes: lost-transaction errors |
+| `axi4_ic_decode_edge_test` | WRAP and FIXED bursts at the top of a region are routed correctly and an INCR burst that runs out of it is reported unmapped (fed to the scoreboard directly) |
+| `axi4_ic_neg_exclusive_model_test` | a subordinate that says EXOKAY after another manager's write (fed to the scoreboard directly): exclusive error |
+
+```bash
+axi4/examples/uvm_interconnect/sim/regress_verilator.sh
+```

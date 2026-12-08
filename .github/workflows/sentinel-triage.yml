@@ -1,0 +1,82 @@
+name: Sentinel DV Triage
+
+# One real, seeded regression, indexed by Sentinel DV, with a known-bad seed.
+# It passes only if Sentinel DV names that seed, and only that seed, as failing.
+on:
+  push:
+    branches: [ main, develop ]
+    paths:
+      - 'scripts/kvips*.py'
+      - 'scripts/kvips-run.sh'
+      - 'axi4/examples/uvm_interconnect/**'
+      - 'axi4/sv/uvm/axi4_sys_scoreboard.svh'
+      - '.github/workflows/sentinel-triage.yml'
+  pull_request:
+    branches: [ main ]
+    paths:
+      - 'scripts/kvips*.py'
+      - 'scripts/kvips-run.sh'
+      - 'axi4/examples/uvm_interconnect/**'
+      - 'axi4/sv/uvm/axi4_sys_scoreboard.svh'
+      - '.github/workflows/sentinel-triage.yml'
+  workflow_dispatch:
+
+env:
+  PLANTED_SEED: 4
+
+jobs:
+  triage:
+    name: Sentinel DV finds the planted failing seed
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v7
+
+      - name: Setup Verilator
+        uses: ./.github/actions/setup-verilator
+
+      - name: Run seeds 1-6 of the interconnect smoke test (seed ${{ env.PLANTED_SEED }} has a planted fault)
+        run: |
+          export VERILATOR_JOBS=$(nproc)
+          python3 scripts/kvips_regress_bundle.py \
+            --bench axi4/examples/uvm_interconnect \
+            --tests axi4_ic_smoke_test --seeds 1-6 \
+            --out regress_bundle --allow-failures \
+            -- +KVIPS_IC_FAULT_AT_SEED=${PLANTED_SEED}
+
+      - name: Install Sentinel DV
+        run: |
+          python3 -m venv .sdv
+          .sdv/bin/pip install "sentinel-dv==2.3.1"
+
+      - name: Index the bundle
+        run: .sdv/bin/python scripts/kvips_sentinel.py index regress_bundle
+
+      - name: Sentinel DV sees what KVIPS recorded
+        run: .sdv/bin/python scripts/kvips_sentinel.py verify regress_bundle
+
+      - name: Sentinel DV names the failing seed and cites the evidence
+        run: |
+          .sdv/bin/python scripts/kvips_sentinel.py triage regress_bundle | tee triage.txt
+          .sdv/bin/python scripts/kvips_sentinel.py triage regress_bundle --json > triage.json
+          python3 - <<'PY'
+          import json, os
+          res = json.load(open("triage.json"))
+          want = int(os.environ["PLANTED_SEED"])
+          got = [(r["test"], r["seed"]) for r in res]
+          assert got == [("axi4_ic_smoke_test", want)], got
+          r = res[0]
+          assert r["failures"] > 0 and r["log"] and r["lines"], r
+          print("OK: Sentinel DV identified seed", want, "with", r["failures"], "failures; evidence", r["log"], r["lines"])
+          PY
+
+      - name: Archive the bundle
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: kvips-regress-bundle
+          path: |
+            regress_bundle/artifacts/
+            regress_bundle/sentinel.yaml
+            triage.txt

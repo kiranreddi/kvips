@@ -1,0 +1,12 @@
+axi4_ic_smoke_test
+axi4_ic_cross_test
+axi4_ic_contention_test
+axi4_ic_exclusive_test
+axi4_ic_neg_misroute_test
+axi4_ic_neg_wdata_test
+axi4_ic_neg_rdata_test
+axi4_ic_neg_id_test
+axi4_ic_neg_resp_test
+axi4_ic_neg_swallow_test
+axi4_ic_neg_exclusive_model_test
+axi4_ic_decode_edge_test

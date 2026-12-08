@@ -18,7 +18,7 @@ protocol: axi4
 spec: AMBA AXI and ACE Protocol Specification, AXI4
 assertions_file: axi4/sv/assertions/axi4_if_sva.svh
 coverage_file: axi4/sv/uvm/axi4_monitor.svh
-tests_files: [axi4/examples/uvm_back2back/sim/tests_questa.list, axi4/examples/uvm_dut/sim/tests_questa.list, axi4/examples/uvm_master_dut/sim/tests_questa.list]
+tests_files: [axi4/examples/uvm_back2back/sim/tests_questa.list, axi4/examples/uvm_dut/sim/tests_questa.list, axi4/examples/uvm_master_dut/sim/tests_questa.list, axi4/examples/uvm_interconnect/sim/tests_questa.list]
 
 rules:
   - id: A1
@@ -254,3 +254,7 @@ features:
   - id: F11
     title: KVIPS slave agent answering an RTL AXI4 manager (outstanding IDs, reordered B, interleaved R, back-pressure, 4 KB split, errors, corrupted reads)
     tests: [axi4_mdut_smoke_test, axi4_mdut_single_beat_test, axi4_mdut_long_burst_test, axi4_mdut_outstanding_test, axi4_mdut_reorder_test, axi4_mdut_backpressure_test, axi4_mdut_4kb_split_test, axi4_mdut_error_test, axi4_mdut_error_burst_test, axi4_mdut_cb_error_test, axi4_mdut_corrupt_read_test, axi4_mdut_random_test]
+
+  - id: F12
+    title: System scoreboard for an interconnect with N managers and M subordinates (routing, payload, responses, ID extension, no lost transactions, exclusive access across managers), each check with a fault that makes it fire
+    tests: [axi4_ic_smoke_test, axi4_ic_cross_test, axi4_ic_contention_test, axi4_ic_exclusive_test, axi4_ic_neg_misroute_test, axi4_ic_neg_wdata_test, axi4_ic_neg_rdata_test, axi4_ic_neg_id_test, axi4_ic_neg_resp_test, axi4_ic_neg_swallow_test, axi4_ic_neg_exclusive_model_test, axi4_ic_decode_edge_test]

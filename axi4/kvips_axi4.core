@@ -17,6 +17,7 @@ filesets:
       - sv/uvm/axi4_protocol_checker.svh: {is_include_file: true}
       - sv/uvm/axi4_reg_adapter.svh: {is_include_file: true}
       - sv/uvm/axi4_scoreboard.svh: {is_include_file: true}
+      - sv/uvm/axi4_sys_scoreboard.svh: {is_include_file: true}
       - sv/uvm/axi4_sequencer.svh: {is_include_file: true}
       - sv/uvm/axi4_sequences.svh: {is_include_file: true}
       - sv/uvm/axi4_slave_driver.svh: {is_include_file: true}

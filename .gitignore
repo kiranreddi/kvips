@@ -40,6 +40,8 @@ last_built.info
 *.pyc
 __pycache__/
 *.vcd
+# kvips_txview test fixtures are small, checked-in dumps
+!scripts/testdata/*.vcd
 **/sim/out/
 simv
 simv.daidir/
