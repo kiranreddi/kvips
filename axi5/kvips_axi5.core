@@ -1,0 +1,32 @@
+CAPI=2:
+name: kvips:vip:axi5:0.2.0
+description: "KVIPS AMBA AXI5 UVM VIP (AMBA AXI Issue L: atomics, unique ID, poison, data check, wake-up, trace, loopback) (needs UVM (IEEE 1800.2) from the simulator)"
+
+filesets:
+  files_sv:
+    depend: [kvips:vip:common]
+    files:
+      - sv/assertions/axi5_assertions_macros.svh: {is_include_file: true}
+      - sv/assertions/axi5_if_sva.svh: {is_include_file: true}
+      - sv/uvm/axi5_agent.svh: {is_include_file: true}
+      - sv/uvm/axi5_base_test.svh: {is_include_file: true}
+      - sv/uvm/axi5_cfg.svh: {is_include_file: true}
+      - sv/uvm/axi5_env.svh: {is_include_file: true}
+      - sv/uvm/axi5_master_driver.svh: {is_include_file: true}
+      - sv/uvm/axi5_monitor.svh: {is_include_file: true}
+      - sv/uvm/axi5_protocol_checker.svh: {is_include_file: true}
+      - sv/uvm/axi5_reg_adapter.svh: {is_include_file: true}
+      - sv/uvm/axi5_scoreboard.svh: {is_include_file: true}
+      - sv/uvm/axi5_sequencer.svh: {is_include_file: true}
+      - sv/uvm/axi5_sequences.svh: {is_include_file: true}
+      - sv/uvm/axi5_slave_driver.svh: {is_include_file: true}
+      - sv/uvm/axi5_transaction.svh: {is_include_file: true}
+      - sv/uvm/axi5_txn_logger.svh: {is_include_file: true}
+      - sv/if/axi5_if.sv
+      - sv/pkg/axi5_types_pkg.sv
+      - sv/pkg/axi5_uvm_pkg.sv
+    file_type: systemVerilogSource
+
+targets:
+  default:
+    filesets: [files_sv]

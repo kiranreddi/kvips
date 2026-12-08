@@ -1,0 +1,11 @@
++incdir+common/sv
++incdir+axi5/sv/uvm
++incdir+axi5/sv/assertions
++incdir+axi5/examples/uvm_back2back/tb
+axi5/sv/if/axi5_if.sv
+axi5/sv/pkg/axi5_types_pkg.sv
+common/sv/cov/kvips_cov_pkg.sv
+axi5/sv/pkg/axi5_uvm_pkg.sv
+common/sv/ral/kvips_ral_example_pkg.sv
+axi5/examples/uvm_back2back/tb/tb_pkg.sv
+axi5/examples/uvm_back2back/tb/top.sv

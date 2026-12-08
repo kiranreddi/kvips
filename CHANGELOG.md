@@ -6,6 +6,21 @@ All notable changes to KVIPS. Dates are release dates; the format follows
 ## [Unreleased]
 
 ### Added
+- AXI5 VIP in `axi5/` (AMBA AXI Protocol Specification, Issue L), separate from
+  the AXI4 VIP, with its own interface, packages and FuseSoC core
+  (`kvips:vip:axi5`). The AXI5 features it supports:
+  - Atomic transactions: all four kinds, eight operations, both byte orders
+    and every size, carried out by the slave, with a second model in the
+    scoreboard.
+  - Unique ID indicator, poison, data-check parity (`Odd_Parity_Byte_Data`),
+    wake-up, trace and loopback.
+
+  Each feature is a property in the agent config and is off by default. The
+  interface assertions add rules A23 to A33, and the UVM checker covers the
+  same rules. The back-to-back bench runs 104 tests on Verilator 5.054: the 67
+  carried over from AXI4, plus atomic known-answer, random and pipelined tests,
+  seven slave fault tests and 20 negative assertion tests. New CI job
+  `AXI5 BK2BK CI`.
 - Seeds and run records. Every simulation started through a bench's
   `run_verilator.sh` can be given a seed (`KVIPS_SEED=N` or
   `+verilator+seed+N`, 1 to 2147483647, anything else is rejected) and writes a

@@ -33,13 +33,13 @@ jobs:
       - name: Every packaged file exists, every VIP source is packaged
         run: python3 scripts/check_packages.py
 
-      - name: FuseSoC lists all six cores
+      - name: FuseSoC lists all seven cores
         run: |
           set -euo pipefail
           python3 -m pip install --quiet fusesoc
           mkdir -p /tmp/fs && cd /tmp/fs
           fusesoc library add kvips "$GITHUB_WORKSPACE" --sync-type local
           fusesoc core list | tee cores.txt
-          for c in common apb ahb axi4 axi4_lite axi4_stream; do
+          for c in common apb ahb axi4 axi4_lite axi4_stream axi5; do
             grep -q "kvips:vip:${c}:0.2.0" cores.txt
           done

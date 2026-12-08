@@ -48,6 +48,7 @@ KVIPS is an open-source SystemVerilog UVM verification IP suite for AMBA protoco
 | **AXI4 Full** | DUT-validated | v0.1 | AXI4 master/slave agents, assertions, scoreboard, and an executable RTL-DUT flow; commercial evidence gate plus back-to-back Verilator CI | [📖 AXI4 VIP Guide](https://kiranreddi.github.io/kvips/vips/axi4/) |
 | **APB** | DUT-validated | v0.1 | APB3/APB4 agents and an executable APB4 RTL-DUT flow; commercial evidence gate plus back-to-back/DUT Verilator CI | [📖 APB VIP Guide](https://kiranreddi.github.io/kvips/docs/apb-vip/) |
 | **AHB** | DUT-validated | v0.1 | AHB-Lite/Full agents, bursts, wait states, assertions, and a six-test synthesizable RAM DUT gate; multi-master fabric remains pending | [📖 AHB VIP Guide](https://kiranreddi.github.io/kvips/docs/ahb-vip/) |
+| **AXI5** | Back-to-back on Verilator | v0.2 | Separate AXI5 VIP (AMBA AXI Issue L): atomics with a reference model, unique ID, poison, data-check parity, wake-up, trace and loopback; rules A23-A33 with negative and fault tests, 104-test regression | [README](axi5/README.md) |
 | **AXI4-Lite** | DUT bench on Verilator | v0.2 | AXI4-Lite master/slave agents, SVA rules L1-L12 with negative tests, coverage closure, back-to-back and RTL-DUT benches | [README](axi4_lite/README.md) |
 | **AXI4-Stream** | DUT bench on Verilator | v0.2 | AXI4-Stream master/slave agents, SVA rules S1-S7 with negative tests, coverage closure, back-to-back and RTL-DUT benches | [README](axi4_stream/README.md) |
 | **PCIe** | 📋 Planned | - | PCIe Gen3/Gen4/Gen5 with TLP generation | - |
@@ -234,6 +235,10 @@ kvips/
 │   │   ├── uvm_back2back/    # VIP-to-VIP executable demo
 │   │   └── uvm_dut/          # AXI4 master to RTL-DUT integration
 │   └── docs/                 # VIP-specific documentation
+├── axi5/                      # AXI5 VIP (AMBA AXI Issue L): atomics, unique ID,
+│   ├── sv/                    #   poison, data check, wake-up, trace, loopback
+│   ├── examples/uvm_back2back/
+│   └── docs/vplan.yaml
 ├── apb/                       # APB3/APB4 VIP (stable)
 │   ├── sv/
 │   ├── docs/

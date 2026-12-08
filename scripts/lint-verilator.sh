@@ -33,6 +33,13 @@ lint_top axi4_lint_top \
   -I"${ROOT}/axi4/sv/assertions" \
   "${ROOT}/common/sv/lint/axi4_lint_top.sv"
 
+lint_top axi5_lint_top \
+  -I"${ROOT}/common/sv" \
+  -I"${ROOT}/axi5/sv/pkg" \
+  -I"${ROOT}/axi5/sv/if" \
+  -I"${ROOT}/axi5/sv/assertions" \
+  "${ROOT}/common/sv/lint/axi5_lint_top.sv"
+
 lint_top apb_lint_top \
   -I"${ROOT}/apb/sv/if" \
   -I"${ROOT}/apb/sv/assertions" \
