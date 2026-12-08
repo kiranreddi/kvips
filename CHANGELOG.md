@@ -21,6 +21,16 @@ All notable changes to KVIPS. Dates are release dates; the format follows
   carried over from AXI4, plus atomic known-answer, random and pipelined tests,
   seven slave fault tests and 20 negative assertion tests. New CI job
   `AXI5 BK2BK CI`.
+- AXI5 bench against third-party RTL (`axi5/examples/uvm_pulp_atomics`): the
+  KVIPS master drives atomics into pulp-platform's `axi_riscv_atomics` (v0.8.3,
+  fetched and pinned by `scripts/fetch-pulp-atomics.sh`), with a KVIPS slave as
+  the memory behind it. All 819 atomics the adapter carried out across the four
+  tests matched the KVIPS reference model. The KVIPS checks found four places
+  where the adapter departs from the spec; the bench README lists them, with the
+  workaround each test uses. New CI job `AXI5 third-party RTL CI`.
+- AXI5 sequences: `allow_big_endian` and `compare_max_bytes` knobs. AXI5
+  master: `atomic_id_both_channels`, for a subordinate that cannot handle an
+  AtomicStore sharing its ID with an outstanding read.
 - Seeds and run records. Every simulation started through a bench's
   `run_verilator.sh` can be given a seed (`KVIPS_SEED=N` or
   `+verilator+seed+N`, 1 to 2147483647, anything else is rejected) and writes a

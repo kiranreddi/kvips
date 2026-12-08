@@ -2044,6 +2044,8 @@ class axi5_atomic_random_seq #(
   bit                allow_load  = 1'b1;
   bit                allow_swap  = 1'b1;
   bit                allow_compare = 1'b1;
+  bit                allow_big_endian = 1'b1;  // AWATOP[3] for AtomicStore and AtomicLoad
+  int unsigned       compare_max_bytes = 32;   // 2..32
   int unsigned       idunq_pct   = 0;
   int unsigned       trace_pct   = 0;
   int unsigned       poison_pct  = 0;
@@ -2099,14 +2101,15 @@ class axi5_atomic_random_seq #(
     if (allow_compare) kinds.push_back(AXI5_ATOMIC_COMPARE);
     k = kinds[$urandom_range(kinds.size()-1, 0)];
     case (k)
-      AXI5_ATOMIC_STORE: atop = axi5_atop_store(axi5_atomic_op_e'($urandom_range(7, 0)), $urandom_range(1, 0));
-      AXI5_ATOMIC_LOAD:  atop = axi5_atop_load(axi5_atomic_op_e'($urandom_range(7, 0)), $urandom_range(1, 0));
+      AXI5_ATOMIC_STORE: atop = axi5_atop_store(axi5_atomic_op_e'($urandom_range(7, 0)), $urandom_range(allow_big_endian, 0));
+      AXI5_ATOMIC_LOAD:  atop = axi5_atop_load(axi5_atomic_op_e'($urandom_range(7, 0)), $urandom_range(allow_big_endian, 0));
       AXI5_ATOMIC_SWAP:  atop = AXI5_ATOP_SWAP;
       default:           atop = AXI5_ATOP_COMPARE;
     endcase
     if (k == AXI5_ATOMIC_COMPARE) begin
       bytes = 2 << $urandom_range(4, 0);                       // 2..32
       while ((bytes > bus) && (bytes / bus > 16)) bytes /= 2;  // at most 16 transfers
+      while ((bytes > compare_max_bytes) && (bytes > 2)) bytes /= 2;
       // Address aligned to half the size: lower half (INCR) or upper (WRAP).
       a = window_base() + (($urandom_range(window_span() - 1, 0) / bytes) * bytes);
       if ($urandom_range(1, 0)) a += bytes / 2;
@@ -2207,6 +2210,7 @@ class axi5_atomic_sweep_seq #(
 
   localparam int STRB_W = DATA_W/8;
   logic [ADDR_W-1:0] base_addr = 32'h8000;
+  int unsigned       compare_max_bytes = 32;  // lower it for a DUT that cannot take every size
   int unsigned       count;
 
   function automatic logic [255:0] r256();
@@ -2294,6 +2298,7 @@ class axi5_atomic_sweep_seq #(
     // and a mismatch.
     for (int unsigned bytes = 2; bytes <= 32; bytes *= 2) begin
       if ((bytes > STRB_W) && (bytes / STRB_W > 16)) continue;
+      if (bytes > compare_max_bytes) continue;
       for (int upper = 0; upper < 2; upper++)
         for (int hit = 0; hit < 2; hit++) begin
           logic [ADDR_W-1:0] at;

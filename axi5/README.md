@@ -160,6 +160,11 @@ tests:
 - Seven fault tests, where the slave breaks a rule.
 - 20 negative assertion tests on a scripted bus.
 
+`examples/uvm_pulp_atomics` runs the VIP against third-party atomics RTL
+(pulp-platform `axi_riscv_atomics`), so the VIP's checks are not only tested
+against its own slave. See [its README](examples/uvm_pulp_atomics/README.md)
+for what it found.
+
 `run_questa.sh`, `run_vcs.sh` and `run_xcelium.sh` were carried over from the
 AXI4 bench but have not been run on those simulators for AXI5. The AXI5
 results so far come from Verilator 5.054.

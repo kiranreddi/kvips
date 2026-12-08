@@ -53,6 +53,10 @@ class axi5_agent_cfg #(
   // A12.3, so the protocol checker reports a mismatch as a warning unless this
   // is set.
   bit          trace_echo_strict   = 1'b0;
+  // Master: A6.4.4 lets an AtomicStore share its ID with outstanding reads.
+  // Set this for a subordinate that cannot cope, and the master keeps every
+  // atomic's ID free on both channels.
+  bit          atomic_id_both_channels = 1'b0;
 
   // Slave: negative-test faults in the responses it drives.  Each bit breaks
   // one AXI5 rule so the checks can be shown to fire.
@@ -269,6 +273,7 @@ class axi5_agent_cfg #(
     `uvm_field_int(wakeup_idle_cycles, UVM_DEFAULT)
     `uvm_field_int(slave_wait_wakeup, UVM_DEFAULT)
     `uvm_field_int(trace_echo_strict, UVM_DEFAULT)
+    `uvm_field_int(atomic_id_both_channels, UVM_DEFAULT)
     `uvm_field_int(slave_axi5_fault, UVM_DEFAULT)
     `uvm_field_int(monitor_enable, UVM_DEFAULT)
     `uvm_field_int(protocol_checker_enable, UVM_DEFAULT)

@@ -202,11 +202,11 @@ class axi5_master_driver #(
       if ((open_q[i] == c) || (o.id != c.tr.id)) continue;
       if (c.tr.is_write) begin
         if (o.is_atomic()) return 1'b1;
-        if ((k == AXI5_ATOMIC_STORE) && o.is_write) return 1'b1;
+        if ((k == AXI5_ATOMIC_STORE) && (o.is_write || cfg.atomic_id_both_channels)) return 1'b1;
         if (k inside {AXI5_ATOMIC_LOAD, AXI5_ATOMIC_SWAP, AXI5_ATOMIC_COMPARE}) return 1'b1;
         if (o.is_write && (c.tr.idunq || o.idunq)) return 1'b1;
       end else begin
-        if (o.is_atomic() && axi5_atop_has_rdata(o.atop)) return 1'b1;
+        if (o.is_atomic() && (axi5_atop_has_rdata(o.atop) || cfg.atomic_id_both_channels)) return 1'b1;
         if (!o.is_write && (c.tr.idunq || o.idunq)) return 1'b1;
       end
     end
