@@ -537,6 +537,191 @@
     endfunction
   endclass
 
+
+  // ---------------------------------------------------------------------------
+  // AXI5 extensions: RME, MEC, NSAID, PBHA, SUBSYSID, MPAM, untranslated
+  // transactions (v1..v4), 3-bit responses with TRANSFAULT, Busy, QoS accept.
+  // Random pipelined traffic with legal attributes from axi5_ext_gen; each
+  // test must close the coverpoints of the features it turns on.
+  // ---------------------------------------------------------------------------
+  class axi5_ext_base_test extends axi5_feat_base_test;
+    `uvm_component_utils(axi5_ext_base_test)
+    function new(string name, uvm_component parent); super.new(name, parent); endfunction
+    int unsigned num_ops = 600;
+    int unsigned transfault_pct = 0;
+    int unsigned pri_pct = 25;
+    string       cps[$];
+    virtual function void set_props(axi5_agent_cfg#(ADDR_W, DATA_W, ID_W, USER_W) c);
+    endfunction
+    virtual function void tune(axi5_agent_cfg#(ADDR_W, DATA_W, ID_W, USER_W) m,
+                               axi5_agent_cfg#(ADDR_W, DATA_W, ID_W, USER_W) s);
+      m.master_pipelined = 1'b1;
+      // A read must not pass an earlier write to the same bytes, or the
+      // scoreboard cannot know which value it should see.
+      m.rw_order_mode = AXI5_RW_ORDER_RANGE_AWARE;
+      m.max_outstanding_reads  = 8;
+      m.max_outstanding_writes = 8;
+      m.coverage_enable = 1'b1;
+      s.slave_reorder_b = 1'b1;
+      s.slave_interleave_r = 1'b1;
+      s.slave_transfault_pct = transfault_pct;
+    endfunction
+    task run_phase(uvm_phase phase);
+      axi5_atomic_random_seq#(ADDR_W, DATA_W, ID_W, USER_W) q;
+      axi5_ext_gen#(ADDR_W, DATA_W, ID_W, USER_W) g;
+      phase.raise_objection(this);
+      g = new("gen");
+      g.cfg = mcfg();
+      g.pri_pct = pri_pct;
+      q = new("ext");
+      q.pipelined = 1'b1;
+      q.num_ops = num_ops;
+      q.atomic_pct = mcfg().atomic_transactions ? 30 : 0;
+      q.idunq_pct = mcfg().unique_id_support ? 25 : 0;
+      q.trace_pct = mcfg().trace_signals ? 50 : 0;
+      q.poison_pct = mcfg().poison ? 20 : 0;
+      q.random_loop = (mcfg().loop_w_width != 0);
+      q.random_qos = 1'b1;
+      q.span = 4096;
+      q.ext_gen = g;
+      q.start(seqr());
+      phase.drop_objection(this);
+    endtask
+    function void check_phase(uvm_phase phase);
+      super.check_phase(phase);
+      foreach (cps[i]) begin
+        int unsigned nb, nh;
+        env.agents[0].monitor.kcov.cp_counts(cps[i], nb, nh);
+        if ((nb == 0) || (nh != nb))
+          `uvm_error(get_type_name(), $sformatf("coverpoint %s: %0d of %0d bins hit", cps[i], nh, nb))
+      end
+    endfunction
+  endclass
+
+  // RME with MEC, NSAID, PBHA, SUBSYSID_WIDTH 5 and MPAM_9_1 (12 bits with RME).
+  class axi5_ext_attrs_test extends axi5_ext_base_test;
+    `uvm_component_utils(axi5_ext_attrs_test)
+    function new(string name, uvm_component parent);
+      super.new(name, parent);
+      cps = '{"pas", "mecid", "nsaid", "pbha", "subsysid", "mpam"};
+    endfunction
+    virtual function void set_props(axi5_agent_cfg#(ADDR_W, DATA_W, ID_W, USER_W) c);
+      c.rme_support = 1'b1;
+      c.mec_support = 1'b1;
+      c.nsaid_support = 1'b1;
+      c.pbha_support = 1'b1;
+      c.subsysid_width = 5;
+      c.mpam_support = 9;
+    endfunction
+  endclass
+
+  // Untranslated transactions v1: AxMMUATST for the ATST flow, SID 16 bits,
+  // SSID 8 bits, no RME (one-bit SECSID).
+  class axi5_untranslated_v1_test extends axi5_ext_base_test;
+    `uvm_component_utils(axi5_untranslated_v1_test)
+    function new(string name, uvm_component parent);
+      super.new(name, parent);
+      cps = '{"secsid", "ssidv", "flow"};
+    endfunction
+    virtual function void set_props(axi5_agent_cfg#(ADDR_W, DATA_W, ID_W, USER_W) c);
+      c.untranslated = 1;
+      c.mmuflow_present = 1'b1;
+      c.sid_width = 16;
+      c.ssid_width = 8;
+    endfunction
+  endclass
+
+  // v2: AxMMUFLOW with all four flows, 3-bit responses, and TRANSFAULT for a
+  // third of the PRI-flow requests.  RME gives the Realm stream context.
+  class axi5_untranslated_v2_test extends axi5_ext_base_test;
+    `uvm_component_utils(axi5_untranslated_v2_test)
+    function new(string name, uvm_component parent);
+      super.new(name, parent);
+      transfault_pct = 33;
+      cps = '{"secsid", "ssidv", "flow", "transfault", "pas"};
+    endfunction
+    virtual function void set_props(axi5_agent_cfg#(ADDR_W, DATA_W, ID_W, USER_W) c);
+      c.untranslated = 2;
+      c.mmuflow_present = 1'b1;
+      c.rme_support = 1'b1;
+      c.sid_width = 32;
+      c.ssid_width = 20;
+    endfunction
+  endclass
+
+  // v4: AxMMUVALID mixes translated and untranslated requests; the master
+  // keeps them on different IDs while in flight (A13.7).  With MEC and NSAID.
+  class axi5_untranslated_v4_test extends axi5_ext_base_test;
+    `uvm_component_utils(axi5_untranslated_v4_test)
+    function new(string name, uvm_component parent);
+      super.new(name, parent);
+      transfault_pct = 33;
+      cps = '{"mmu", "secsid", "ssidv", "flow", "transfault", "pas", "mecid", "nsaid"};
+    endfunction
+    virtual function void set_props(axi5_agent_cfg#(ADDR_W, DATA_W, ID_W, USER_W) c);
+      c.untranslated = 4;
+      c.mmuflow_present = 1'b1;
+      c.rme_support = 1'b1;
+      c.mec_support = 1'b1;
+      c.nsaid_support = 1'b1;
+      c.sid_width = 24;
+      c.ssid_width = 12;
+    endfunction
+  endclass
+
+  // Busy (random levels) and QoS accept: the slave moves VAxQOSACCEPT every
+  // 5 cycles; the master holds a request below it for up to 3 cycles.
+  class axi5_busy_qos_test extends axi5_ext_base_test;
+    `uvm_component_utils(axi5_busy_qos_test)
+    function new(string name, uvm_component parent);
+      super.new(name, parent);
+      cps = '{"busy", "qos_accept"};
+    endfunction
+    virtual function void set_props(axi5_agent_cfg#(ADDR_W, DATA_W, ID_W, USER_W) c);
+      c.busy_support = 1'b1;
+      c.qos_accept = 1'b1;
+    endfunction
+    virtual function void tune(axi5_agent_cfg#(ADDR_W, DATA_W, ID_W, USER_W) m,
+                               axi5_agent_cfg#(ADDR_W, DATA_W, ID_W, USER_W) s);
+      super.tune(m, s);
+      m.master_qos_accept_wait = 3;
+      s.slave_busy_random = 1'b1;
+      s.slave_qos_accept_period = 5;
+      s.slave_qos_accept_max = 4'd12;
+    endfunction
+    function void check_phase(uvm_phase phase);
+      super.check_phase(phase);
+      if (env.agents[0].m_drv.qos_held_cycles == 0)
+        `uvm_error(get_type_name(), "the master never held a request for QoS accept")
+    endfunction
+  endclass
+
+  // Every AXI5 feature KVIPS supports at once, untranslated v4.
+  class axi5_all_ext_test extends axi5_ext_base_test;
+    `uvm_component_utils(axi5_all_ext_test)
+    function new(string name, uvm_component parent);
+      super.new(name, parent);
+      num_ops = 1000;
+      transfault_pct = 25;
+      cps = '{"atomic_kind", "idunq", "poison", "trace", "loop", "pas", "mecid", "nsaid", "pbha",
+              "subsysid", "mpam", "mmu", "secsid", "ssidv", "flow", "transfault", "busy", "qos_accept",
+              "parity_all"};
+    endfunction
+    virtual function void set_props(axi5_agent_cfg#(ADDR_W, DATA_W, ID_W, USER_W) c);
+      c.enable_all_axi5(8);
+      c.enable_all_ext(4);
+      c.parity_all = 1'b1;
+    endfunction
+    virtual function void tune(axi5_agent_cfg#(ADDR_W, DATA_W, ID_W, USER_W) m,
+                               axi5_agent_cfg#(ADDR_W, DATA_W, ID_W, USER_W) s);
+      super.tune(m, s);
+      m.master_qos_accept_wait = 3;
+      s.slave_busy_random = 1'b1;
+      s.slave_qos_accept_period = 5;
+      s.slave_qos_accept_max = 4'd12;
+    endfunction
+  endclass
+
   // ---------------------------------------------------------------------------
   // Fault injection: the slave breaks one AXI5 rule; the assertion, the
   // protocol checker and (where it applies) the scoreboard must all see it.
@@ -564,7 +749,7 @@
     `uvm_component_utils(axi5_fault_base_test)
     function new(string name, uvm_component parent); super.new(name, parent); endfunction
     int unsigned rule;
-    logic [7:0]  fault;
+    logic [15:0] fault;
     axi5_expected_error_catcher catcher;
     virtual function void tune(axi5_agent_cfg#(ADDR_W, DATA_W, ID_W, USER_W) m,
                                axi5_agent_cfg#(ADDR_W, DATA_W, ID_W, USER_W) s);
@@ -597,6 +782,11 @@
       q.trace_pct = 50;
       q.random_loop = 1'b1;
       q.span = 4096;
+      if (mcfg().untranslated != 0) begin
+        q.ext_gen = new("gen");
+        q.ext_gen.cfg = mcfg();
+        q.ext_gen.pri_pct = 100;
+      end
       q.start(seqr());
       phase.drop_objection(this);
     endtask
@@ -617,12 +807,61 @@
     function new(string name, uvm_component parent); super.new(name, parent); rule = RULE; fault = FAULT; endfunction \
   endclass
 
+// A fault test whose link also has the extension features PROPS sets up.
+`define AXI5_FAULT_EXT_TEST(NAME, RULE, FAULT, PROPS) \
+  class NAME extends axi5_fault_base_test; \
+    `uvm_component_utils(NAME) \
+    function new(string name, uvm_component parent); super.new(name, parent); rule = RULE; fault = FAULT; endfunction \
+    virtual function void set_props(axi5_agent_cfg#(ADDR_W, DATA_W, ID_W, USER_W) c); \
+      c.enable_all_axi5(8); PROPS \
+    endfunction \
+  endclass
+
   `AXI5_FAULT_TEST(axi5_fault_bloop_test,     30, 8'h01)
   `AXI5_FAULT_TEST(axi5_fault_rloop_test,     30, 8'h02)
   `AXI5_FAULT_TEST(axi5_fault_bidunq_test,    29, 8'h04)
   `AXI5_FAULT_TEST(axi5_fault_ridunq_test,    29, 8'h08)
   `AXI5_FAULT_TEST(axi5_fault_rdatachk_test,  31, 8'h10)
   `AXI5_FAULT_TEST(axi5_fault_trace_test,     33, 8'h20)
+  // TRANSFAULT for requests that did not use the PRI flow; TRANSFAULT on the
+  // first beat only of a PRI read; BBUSY/RBUSY without Busy_Support;
+  // VAxQOSACCEPT without QoS_Accept.
+  `AXI5_FAULT_EXT_TEST(axi5_fault_transfault_test,         43, 16'h0080, c.untranslated = 4; c.mmuflow_present = 1;)
+  `AXI5_FAULT_EXT_TEST(axi5_fault_transfault_partial_test, 44, 16'h0100, c.untranslated = 2; c.mmuflow_present = 1;)
+  `AXI5_FAULT_EXT_TEST(axi5_fault_busy_test,               45, 16'h0200, )
+  `AXI5_FAULT_EXT_TEST(axi5_fault_qos_accept_test,         46, 16'h0400, )
+  // Check_Type = Odd_Parity_Byte_All with every feature: a wrong check signal
+  // from the slave (RVALIDCHK, BRESPCHK, RIDCHK) or from the master
+  // (AWADDRCHK, WSTRBCHK, ARLENCHK).
+  `AXI5_FAULT_EXT_TEST(axi5_fault_parity_ctl_test, 47, 16'h2000, c.enable_all_ext(4); c.parity_all = 1;)
+  `AXI5_FAULT_EXT_TEST(axi5_fault_parity_b_test,   50, 16'h0800, c.enable_all_ext(4); c.parity_all = 1;)
+  `AXI5_FAULT_EXT_TEST(axi5_fault_parity_r_test,   52, 16'h1000, c.enable_all_ext(4); c.parity_all = 1;)
+  `AXI5_FAULT_EXT_TEST(axi5_fault_parity_aw_test,  48, 16'h0000, c.enable_all_ext(4); c.parity_all = 1; c.master_parity_fault = 3'b001;)
+  `AXI5_FAULT_EXT_TEST(axi5_fault_parity_w_test,   49, 16'h0000, c.enable_all_ext(4); c.parity_all = 1; c.master_parity_fault = 3'b010;)
+  `AXI5_FAULT_EXT_TEST(axi5_fault_parity_ar_test,  51, 16'h0000, c.enable_all_ext(4); c.parity_all = 1; c.master_parity_fault = 3'b100;)
+
+  // Odd_Parity_Byte_All with every other feature on: every check signal is
+  // driven and checked; no rule may fire.
+  class axi5_parity_all_test extends axi5_ext_base_test;
+    `uvm_component_utils(axi5_parity_all_test)
+    function new(string name, uvm_component parent);
+      super.new(name, parent);
+      transfault_pct = 20;
+      cps = '{"parity_all"};
+    endfunction
+    virtual function void set_props(axi5_agent_cfg#(ADDR_W, DATA_W, ID_W, USER_W) c);
+      c.enable_all_axi5(8);
+      c.enable_all_ext(4);
+      c.parity_all = 1'b1;
+    endfunction
+    virtual function void tune(axi5_agent_cfg#(ADDR_W, DATA_W, ID_W, USER_W) m,
+                               axi5_agent_cfg#(ADDR_W, DATA_W, ID_W, USER_W) s);
+      super.tune(m, s);
+      s.slave_qos_accept_period = 5;
+      s.slave_qos_accept_max = 4'd12;
+      m.master_qos_accept_wait = 3;
+    endfunction
+  endclass
 
   // One R beat short needs an atomic with more than one R beat: an
   // AtomicCompare of 32 bytes on this 64-bit bus returns 2.

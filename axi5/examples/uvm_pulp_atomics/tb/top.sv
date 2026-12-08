@@ -63,6 +63,19 @@ module top;
   assign dn.artrace  = 1'b0;
   assign dn.arloop   = '0;
 
+  // The adapter has 2-bit responses and none of the request extensions.
+  logic [1:0] up_bresp, up_rresp;
+  assign up.bresp = {1'b0, up_bresp};
+  assign up.rresp = {1'b0, up_rresp};
+  assign up.bbusy = '0;
+  assign up.rbusy = '0;
+  assign up.vawqosaccept = '0;
+  assign up.varqosaccept = '0;
+  assign {dn.awnse, dn.awmmuvalid, dn.awmmusecsid, dn.awmmusid, dn.awmmussidv, dn.awmmussid, dn.awmmuatst,
+          dn.awmmuflow, dn.awpbha, dn.awmecid, dn.awnsaid, dn.awsubsysid, dn.awmpam} = '0;
+  assign {dn.arnse, dn.armmuvalid, dn.armmusecsid, dn.armmusid, dn.armmussidv, dn.armmussid, dn.armmuatst,
+          dn.armmuflow, dn.arpbha, dn.armecid, dn.arnsaid, dn.arsubsysid, dn.armpam} = '0;
+
   axi_riscv_atomics #(
     .AXI_ADDR_WIDTH     (ADDR_W),
     .AXI_DATA_WIDTH     (DATA_W),
@@ -109,13 +122,13 @@ module top;
     .slv_w_ready_o    (up.wready),
     .slv_w_valid_i    (up.wvalid),
     .slv_r_data_o     (up.rdata),
-    .slv_r_resp_o     (up.rresp),
+    .slv_r_resp_o     (up_rresp),
     .slv_r_last_o     (up.rlast),
     .slv_r_id_o       (up.rid),
     .slv_r_user_o     (up.ruser),
     .slv_r_ready_i    (up.rready),
     .slv_r_valid_o    (up.rvalid),
-    .slv_b_resp_o     (up.bresp),
+    .slv_b_resp_o     (up_bresp),
     .slv_b_id_o       (up.bid),
     .slv_b_user_o     (up.buser),
     .slv_b_ready_i    (up.bready),
@@ -155,13 +168,13 @@ module top;
     .mst_w_ready_i    (dn.wready),
     .mst_w_valid_o    (dn.wvalid),
     .mst_r_data_i     (dn.rdata),
-    .mst_r_resp_i     (dn.rresp),
+    .mst_r_resp_i     (dn.rresp[1:0]),
     .mst_r_last_i     (dn.rlast),
     .mst_r_id_i       (dn.rid),
     .mst_r_user_i     (dn.ruser),
     .mst_r_ready_o    (dn.rready),
     .mst_r_valid_i    (dn.rvalid),
-    .mst_b_resp_i     (dn.bresp),
+    .mst_b_resp_i     (dn.bresp[1:0]),
     .mst_b_id_i       (dn.bid),
     .mst_b_user_i     (dn.buser),
     .mst_b_ready_o    (dn.bready),

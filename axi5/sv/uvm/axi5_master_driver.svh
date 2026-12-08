@@ -63,6 +63,8 @@ class axi5_master_driver #(
   bit          wr_launch_active;
   bit          rd_launch_active;
   semaphore    issue_order_sem;
+  // Cycles requests spent held back by QoS accept (A4.8.2).
+  int unsigned qos_held_cycles;
   longint unsigned next_issue_seq;
   bit          accept_grant_active;
   axi5_item#(ADDR_W, DATA_W, ID_W, USER_W) accept_req;
@@ -118,6 +120,116 @@ class axi5_master_driver #(
     vif.aridunq <= 1'b0;
     vif.artrace <= 1'b0;
     vif.arloop  <= '0;
+    drive_aw_ext('0);
+    drive_ar_ext('0);
+  endtask
+
+  // The AXI5 extension request attributes (axi5_req_ext_t) onto AW and AR.
+  task automatic drive_aw_ext(axi5_req_ext_t e);
+    vif.awnse       <= e.nse;
+    vif.awmmuvalid  <= e.mmuvalid;
+    vif.awmmusecsid <= e.mmusecsid;
+    vif.awmmusid    <= e.mmusid;
+    vif.awmmussidv  <= e.mmussidv;
+    vif.awmmussid   <= e.mmussid;
+    vif.awmmuatst   <= e.mmuatst;
+    vif.awmmuflow   <= e.mmuflow;
+    vif.awpbha      <= e.pbha;
+    vif.awmecid     <= e.mecid;
+    vif.awnsaid     <= e.nsaid;
+    vif.awsubsysid  <= e.subsysid;
+    vif.awmpam      <= e.mpam;
+  endtask
+
+  task automatic drive_ar_ext(axi5_req_ext_t e);
+    vif.arnse       <= e.nse;
+    vif.armmuvalid  <= e.mmuvalid;
+    vif.armmusecsid <= e.mmusecsid;
+    vif.armmusid    <= e.mmusid;
+    vif.armmussidv  <= e.mmussidv;
+    vif.armmussid   <= e.mmussid;
+    vif.armmuatst   <= e.mmuatst;
+    vif.armmuflow   <= e.mmuflow;
+    vif.arpbha      <= e.pbha;
+    vif.armecid     <= e.mecid;
+    vif.arnsaid     <= e.nsaid;
+    vif.arsubsysid  <= e.subsysid;
+    vif.armpam      <= e.mpam;
+  endtask
+
+  // Check_Type = Odd_Parity_Byte_All (A16.2.3): the manager's check signals
+  // follow what it drives, whenever any of it changes.  WDATACHK is driven
+  // with each beat (w_datachk).
+  task automatic chk_gen_loop();
+    if (!cfg.parity_all) begin
+      set_mgr_chk(1'b0);
+      return;
+    end
+    forever begin
+      set_mgr_chk(1'b1);
+      @(vif.mgr_out);
+    end
+  endtask
+
+  function automatic void set_mgr_chk(bit on);
+    vif.awvalidchk = on ? ~vif.awvalid : 1'b0;
+    vif.wvalidchk  = on ? ~vif.wvalid  : 1'b0;
+    vif.arvalidchk = on ? ~vif.arvalid : 1'b0;
+    vif.breadychk  = on ? ~vif.bready  : 1'b0;
+    vif.rreadychk  = on ? ~vif.rready  : 1'b0;
+    vif.awakeupchk = on ? ~vif.awakeup : 1'b0;
+    vif.awidchk    = on ? axi5_par8(256'({vif.awidunq, vif.awid})) : '0;
+    vif.awaddrchk  = on ? (axi5_par8(256'(vif.awaddr)) ^ 32'(cfg.master_parity_fault[0])) : '0;
+    vif.awlenchk   = on ? axi5_par1(256'(vif.awlen)) : 1'b0;
+    vif.awctlchk0  = on ? axi5_par1(256'({vif.awnse, vif.awprot, vif.awlock, vif.awburst, vif.awsize})) : 1'b0;
+    vif.awctlchk1  = on ? axi5_par1(256'({vif.awqos, vif.awcache, vif.awregion})) : 1'b0;
+    vif.awctlchk3  = on ? axi5_par1(256'(vif.awatop)) : 1'b0;
+    vif.awuserchk  = on ? axi5_par8(256'(vif.awuser)) : '0;
+    vif.awtracechk = on ? ~vif.awtrace : 1'b0;
+    vif.awloopchk  = on ? axi5_par1(256'(vif.awloop)) : 1'b0;
+    vif.awmmuchk   = on ? axi5_par1(256'({vif.awmmuvalid, vif.awmmussidv, vif.awmmusecsid, vif.awmmuflow, vif.awmmuatst})) : 1'b0;
+    vif.awmmusidchk  = on ? 4'(axi5_par8(256'(vif.awmmusid))) : '0;
+    vif.awmmussidchk = on ? 3'(axi5_par8(256'(vif.awmmussid))) : '0;
+    vif.awpbhachk  = on ? axi5_par1(256'(vif.awpbha)) : 1'b0;
+    vif.awmecidchk = on ? 2'(axi5_par8(256'(vif.awmecid))) : '0;
+    vif.awnsaidchk = on ? axi5_par1(256'(vif.awnsaid)) : 1'b0;
+    vif.awmpamchk  = on ? axi5_par1(256'(vif.awmpam)) : 1'b0;
+    vif.awsubsysidchk = on ? axi5_par1(256'(vif.awsubsysid)) : 1'b0;
+    vif.wstrbchk   = on ? (axi5_par8(256'(vif.wstrb)) ^ 32'(cfg.master_parity_fault[1])) : '0;
+    vif.wlastchk   = on ? ~vif.wlast : 1'b0;
+    vif.wuserchk   = on ? axi5_par8(256'(vif.wuser)) : '0;
+    vif.wpoisonchk = on ? axi5_par8(256'(vif.wpoison)) : '0;
+    vif.wtracechk  = on ? ~vif.wtrace : 1'b0;
+    vif.aridchk    = on ? axi5_par8(256'({vif.aridunq, vif.arid})) : '0;
+    vif.araddrchk  = on ? axi5_par8(256'(vif.araddr)) : '0;
+    vif.arlenchk   = on ? (axi5_par1(256'(vif.arlen)) ^ cfg.master_parity_fault[2]) : 1'b0;
+    vif.arctlchk0  = on ? axi5_par1(256'({vif.arnse, vif.arprot, vif.arlock, vif.arburst, vif.arsize})) : 1'b0;
+    vif.arctlchk1  = on ? axi5_par1(256'({vif.arqos, vif.arcache, vif.arregion})) : 1'b0;
+    vif.aruserchk  = on ? axi5_par8(256'(vif.aruser)) : '0;
+    vif.artracechk = on ? ~vif.artrace : 1'b0;
+    vif.arloopchk  = on ? axi5_par1(256'(vif.arloop)) : 1'b0;
+    vif.armmuchk   = on ? axi5_par1(256'({vif.armmuvalid, vif.armmussidv, vif.armmusecsid, vif.armmuflow, vif.armmuatst})) : 1'b0;
+    vif.armmusidchk  = on ? 4'(axi5_par8(256'(vif.armmusid))) : '0;
+    vif.armmussidchk = on ? 3'(axi5_par8(256'(vif.armmussid))) : '0;
+    vif.arpbhachk  = on ? axi5_par1(256'(vif.arpbha)) : 1'b0;
+    vif.armecidchk = on ? 2'(axi5_par8(256'(vif.armecid))) : '0;
+    vif.arnsaidchk = on ? axi5_par1(256'(vif.arnsaid)) : 1'b0;
+    vif.armpamchk  = on ? axi5_par1(256'(vif.armpam)) : 1'b0;
+    vif.arsubsysidchk = on ? axi5_par1(256'(vif.arsubsysid)) : 1'b0;
+  endfunction
+
+  // QoS accept (A4.8.2): hold a request below the subordinate's acceptance
+  // level for up to master_qos_accept_wait cycles.
+  task automatic qos_accept_wait(logic [3:0] qos, bit is_write);
+    int unsigned n;
+    if (!cfg.qos_accept || (cfg.master_qos_accept_wait == 0)) return;
+    n = 0;
+    while ((n < cfg.master_qos_accept_wait) && (vif.areset_n === 1'b1) &&
+           (qos < (is_write ? vif.vawqosaccept : vif.varqosaccept))) begin
+      @(posedge vif.aclk);
+      n++;
+    end
+    if (n != 0) qos_held_cycles += n;
   endtask
 
   // ---------------------------------------------------------------------------
@@ -193,6 +305,13 @@ class axi5_master_driver #(
 
   // True if issuing c now would break A6.4.4 (atomic ID unique in flight) or
   // A5.2 (unique ID indicator).
+  // A13.7: from v3, translated and untranslated requests on one channel must
+  // not share an ID while in flight.
+  function automatic bit mmu_mix(item_t a, item_t b);
+    if (cfg.untranslated < 3) return 1'b0;
+    return cfg.mask_ext(a.ext).mmuvalid != cfg.mask_ext(b.ext).mmuvalid;
+  endfunction
+
   function automatic bit id_conflict(axi5_req_ctx#(ADDR_W, DATA_W, ID_W, USER_W) c);
     axi5_atomic_kind_e k;
     k = c.tr.is_write ? axi5_atop_kind(c.tr.atop) : AXI5_ATOMIC_NONE;
@@ -205,9 +324,11 @@ class axi5_master_driver #(
         if ((k == AXI5_ATOMIC_STORE) && (o.is_write || cfg.atomic_id_both_channels)) return 1'b1;
         if (k inside {AXI5_ATOMIC_LOAD, AXI5_ATOMIC_SWAP, AXI5_ATOMIC_COMPARE}) return 1'b1;
         if (o.is_write && (c.tr.idunq || o.idunq)) return 1'b1;
+        if (o.is_write && mmu_mix(o, c.tr)) return 1'b1;
       end else begin
         if (o.is_atomic() && (axi5_atop_has_rdata(o.atop) || cfg.atomic_id_both_channels)) return 1'b1;
         if (!o.is_write && (c.tr.idunq || o.idunq)) return 1'b1;
+        if (!o.is_write && mmu_mix(o, c.tr)) return 1'b1;
       end
     end
     return 1'b0;
@@ -260,6 +381,9 @@ class axi5_master_driver #(
   task run_phase(uvm_phase phase);
     wake_users = 0;
     vif.awakeup <= 1'b0;
+    fork
+      chk_gen_loop();
+    join_none
     wait_reset_release();
     fork
       wakeup_loop();
@@ -615,6 +739,8 @@ class axi5_master_driver #(
       vif.awidunq  <= ctx.tr.idunq;
       vif.awtrace  <= ctx.tr.trace;
       vif.awloop   <= w_loop(ctx.tr);
+      drive_aw_ext(cfg.mask_ext(ctx.tr.ext));
+      qos_accept_wait(ctx.tr.qos, 1'b1);
       vif.awvalid  <= 1'b1;
       wait_aw_handshake(hs_ok);
       if (!hs_ok) begin
@@ -747,6 +873,7 @@ class axi5_master_driver #(
       if (wr_wait_b.exists(vif.bid) && (wr_wait_b[vif.bid].size() != 0)) begin
         ctx = wr_wait_b[vif.bid].pop_front();
         ctx.tr.bresp = axi5_resp_e'(vif.bresp);
+        ctx.tr.resp_busy = vif.bbusy;
         ctx.tr.resp_idunq = vif.bidunq;
         ctx.tr.resp_trace = vif.btrace;
         ctx.tr.resp_loop  = vif.bloop;
@@ -833,6 +960,8 @@ class axi5_master_driver #(
       vif.aridunq  <= ctx.tr.idunq;
       vif.artrace  <= ctx.tr.trace;
       vif.arloop   <= r_loop(ctx.tr);
+      drive_ar_ext(cfg.mask_ext(ctx.tr.ext));
+      qos_accept_wait(ctx.tr.qos, 1'b0);
       vif.arvalid  <= 1'b1;
       wait_ar_handshake(hs_ok);
       if (!hs_ok) begin
@@ -907,10 +1036,12 @@ class axi5_master_driver #(
         end else if (ctx.tr.is_write) begin
           ctx.tr.atomic_rdata[ctx.r_idx]   = vif.rdata;
           ctx.tr.atomic_rresp[ctx.r_idx]   = axi5_resp_e'(vif.rresp);
+          ctx.tr.resp_busy = vif.rbusy;
           ctx.tr.atomic_rpoison[ctx.r_idx] = vif.rpoison;
         end else begin
           ctx.tr.data[ctx.r_idx]   = vif.rdata;
           ctx.tr.rresp[ctx.r_idx]  = axi5_resp_e'(vif.rresp);
+          ctx.tr.resp_busy = vif.rbusy;
           ctx.tr.poison[ctx.r_idx] = vif.rpoison;
         end
         ctx.tr.resp_idunq = vif.ridunq;
@@ -1034,6 +1165,8 @@ class axi5_master_driver #(
     vif.awidunq  <= tr.idunq;
     vif.awtrace  <= tr.trace;
     vif.awloop   <= w_loop(tr);
+    drive_aw_ext(cfg.mask_ext(tr.ext));
+    qos_accept_wait(tr.qos, 1'b1);
     vif.awvalid  <= 1'b1;
     wait_aw_handshake(hs_ok);
     // An atomic with read data: collect R alongside W and B.  The subordinate
@@ -1111,6 +1244,7 @@ class axi5_master_driver #(
       end
     end
     tr.bresp = axi5_resp_e'(vif.bresp);
+    tr.resp_busy = vif.bbusy;
     tr.resp_idunq = vif.bidunq;
     tr.resp_trace = vif.btrace;
     tr.resp_loop  = vif.bloop;
@@ -1154,6 +1288,7 @@ class axi5_master_driver #(
         `uvm_error(RID, $sformatf("atomic read data with RID=0x%0h, expected the AWID 0x%0h", vif.rid, tr.id))
       tr.atomic_rdata[i]   = vif.rdata;
       tr.atomic_rresp[i]   = axi5_resp_e'(vif.rresp);
+      tr.resp_busy = vif.rbusy;
       tr.atomic_rpoison[i] = vif.rpoison;
       tr.resp_idunq = vif.ridunq;
       tr.resp_trace = vif.rtrace;
@@ -1196,6 +1331,8 @@ class axi5_master_driver #(
     vif.aridunq  <= tr.idunq;
     vif.artrace  <= tr.trace;
     vif.arloop   <= r_loop(tr);
+    drive_ar_ext(cfg.mask_ext(tr.ext));
+    qos_accept_wait(tr.qos, 1'b0);
     vif.arvalid  <= 1'b1;
     wait_ar_handshake(hs_ok);
     @(negedge vif.aclk);
@@ -1238,6 +1375,7 @@ class axi5_master_driver #(
       end
       tr.data[i]  = vif.rdata;
       tr.rresp[i] = axi5_resp_e'(vif.rresp);
+      tr.resp_busy = vif.rbusy;
       tr.poison[i] = vif.rpoison;
       tr.resp_idunq = vif.ridunq;
       tr.resp_trace = vif.rtrace;

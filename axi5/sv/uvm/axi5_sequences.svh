@@ -2019,6 +2019,85 @@ class axi5_atomic_seq #(
   endtask
 endclass
 
+// Picks legal AXI5 extension attributes for a request on a link described by
+// cfg: the physical address space (AxPROT[1] and AxNSE), MECID, NSAID, PBHA,
+// SUBSYSID, MPAM and the untranslated-transaction signals, following
+// Tables A4.7, A4.14, A13.14 and A10.1.1.
+class axi5_ext_gen #(
+  int ADDR_W = 32,
+  int DATA_W = 64,
+  int ID_W   = 4,
+  int USER_W = 1
+) extends uvm_object;
+  `uvm_object_param_utils(axi5_ext_gen#(ADDR_W, DATA_W, ID_W, USER_W))
+  function new(string name = "axi5_ext_gen"); super.new(name); endfunction
+
+  axi5_agent_cfg#(ADDR_W, DATA_W, ID_W, USER_W) cfg;
+  int unsigned pri_pct  = 25;   // untranslated requests that use the PRI flow (v2+)
+  int unsigned edge_pct = 10;   // SUBSYSID, MPAM and SID at all-ones
+
+  function automatic bit roll(int unsigned pct);
+    return (pct != 0) && ($urandom_range(99, 0) < pct);
+  endfunction
+
+  function void apply(axi5_item#(ADDR_W, DATA_W, ID_W, USER_W) it);
+    axi5_req_ext_t e;
+    axi5_pas_e pases[$];
+    axi5_pas_e pas;
+    logic [1:0] secsids[$];
+    bit untr, atst;
+    if (cfg == null) return;
+    e = '0;
+    // Untranslated?  v1/v2: always.  v3+: half the time.
+    if (cfg.untranslated >= 3)      untr = $urandom_range(1, 0);
+    else                            untr = (cfg.untranslated != 0);
+    // Physical address space.  Root is never reached through translation
+    // (Table A13.14).
+    pases = '{AXI5_PAS_SECURE, AXI5_PAS_NS};
+    if (cfg.rme_support) begin
+      pases.push_back(AXI5_PAS_REALM);
+      if (!untr) pases.push_back(AXI5_PAS_ROOT);
+    end
+    pas = pases[$urandom_range(pases.size() - 1, 0)];
+    it.prot[1] = pas[0];
+    e.nse      = pas[1];
+    if (untr) begin
+      e.mmuvalid = 1'b1;
+      // A stream context whose PAS may be this one (A13.4.1).
+      case (pas)
+        AXI5_PAS_NS:     secsids = cfg.rme_support ? '{AXI5_SECSID_NS, AXI5_SECSID_SECURE, AXI5_SECSID_REALM}
+                                                   : '{AXI5_SECSID_NS, AXI5_SECSID_SECURE};
+        AXI5_PAS_SECURE: secsids = '{AXI5_SECSID_SECURE};
+        default:         secsids = '{AXI5_SECSID_REALM};
+      endcase
+      e.mmusecsid = secsids[$urandom_range(secsids.size() - 1, 0)];
+      atst = 1'b0;
+      if (cfg.mmuflow_present && (cfg.untranslated == 1)) begin
+        atst = (e.mmusecsid != AXI5_SECSID_SECURE) && $urandom_range(1, 0);
+        e.mmuatst = atst;
+      end
+      if (cfg.mmuflow_present && (cfg.untranslated >= 2)) begin
+        if (roll(pri_pct)) e.mmuflow = AXI5_FLOW_PRI;
+        else e.mmuflow = 2'($urandom_range(2, 0));
+        if ((e.mmuflow == AXI5_FLOW_ATST) && (e.mmusecsid == AXI5_SECSID_SECURE)) e.mmuflow = AXI5_FLOW_STALL;
+        atst = (e.mmuflow == AXI5_FLOW_ATST);
+      end
+      e.mmusid = roll(edge_pct) ? '1 : $urandom();
+      if (cfg.ssid_width != 0) begin
+        e.mmussidv = $urandom_range(1, 0);
+        if (atst && (cfg.untranslated <= 2)) e.mmussidv = 1'b0;   // A13.6.2
+        e.mmussid = e.mmussidv ? 20'($urandom()) : '0;
+      end
+    end
+    if (cfg.mec_support && (pas == AXI5_PAS_REALM)) e.mecid = $urandom_range(1, 0) ? 16'($urandom()) : '0;
+    if (cfg.nsaid_support && (pas == AXI5_PAS_NS)) e.nsaid = 4'($urandom());
+    e.pbha     = 4'($urandom());
+    e.subsysid = roll(edge_pct) ? '1 : 8'($urandom());
+    e.mpam     = roll(edge_pct) ? '1 : (roll(edge_pct) ? '0 : 15'($urandom()));
+    it.ext = cfg.mask_ext(e);
+  endfunction
+endclass
+
 // A random mix of atomics and plain writes and reads inside one window, with
 // the AXI5 request attributes (IDUNQ, TRACE, LOOP, POISON) set at random.
 // The scoreboard checks every read and every atomic's returned value.  In
@@ -2050,6 +2129,9 @@ class axi5_atomic_random_seq #(
   int unsigned       trace_pct   = 0;
   int unsigned       poison_pct  = 0;
   bit                random_loop = 1'b0;
+  bit                random_qos  = 1'b0;
+  // When set, every request gets legal extension attributes from it.
+  axi5_ext_gen#(ADDR_W, DATA_W, ID_W, USER_W) ext_gen;
   int unsigned       id_max      = (1 << ID_W) - 1;
   int unsigned       issued;
   int unsigned       completed;
@@ -2084,6 +2166,8 @@ class axi5_atomic_random_seq #(
     it.trace = roll(trace_pct);
     it.loop  = random_loop ? 8'($urandom()) : 8'h00;
     foreach (it.poison[i]) it.poison[i] = roll(poison_pct) ? POISON_W'($urandom()) : '0;
+    if (random_qos) it.qos = 4'($urandom());
+    if (ext_gen != null) ext_gen.apply(it);
   endfunction
 
   function automatic axi5_item#(ADDR_W, DATA_W, ID_W, USER_W) make_atomic();

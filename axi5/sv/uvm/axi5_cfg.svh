@@ -34,6 +34,19 @@ class axi5_agent_cfg #(
   bit          trace_signals       = 1'b0;   // Trace_Signals, A12.3
   int unsigned loop_w_width        = 0;      // LOOP_W_WIDTH 0..8, A12.4
   int unsigned loop_r_width        = 0;      // LOOP_R_WIDTH 0..8, A12.4
+  bit          rme_support         = 1'b0;   // RME_Support (AxNSE), A4.5.4
+  bit          mec_support         = 1'b0;   // MEC_Support (AxMECID, 16 bits), A4.6; needs RME
+  bit          nsaid_support       = 1'b0;   // NSAccess_Identifiers (AxNSAID), A10.1
+  bit          pbha_support        = 1'b0;   // PBHA_Support (AxPBHA), A10.2
+  int unsigned subsysid_width      = 0;      // SUBSYSID_WIDTH 0..8, A10.3
+  int unsigned mpam_support        = 0;      // MPAM_Support: 0 False, 9 MPAM_9_1, 12 MPAM_12_1 (A12.1)
+  int unsigned untranslated        = 0;      // Untranslated_Transactions: 0 False, 1..4 = v1..v4 (A13.2)
+  int unsigned sid_width           = 0;      // SID_WIDTH 0..32, A13.4.2
+  int unsigned ssid_width          = 0;      // SSID_WIDTH 0..20, A13.4.3
+  bit          mmuflow_present     = 1'b0;   // MMUFLOW_Present (AxMMUATST in v1, AxMMUFLOW from v2), A13.6
+  bit          busy_support        = 1'b0;   // Busy_Support (BBUSY, RBUSY), A3.3.3
+  bit          qos_accept          = 1'b0;   // QoS_Accept (VAWQOSACCEPT, VARQOSACCEPT), A4.8.2
+  bit          parity_all          = 1'b0;   // Check_Type = Odd_Parity_Byte_All, A16.2; includes data_check
 
   // Copy the properties above into the interface's assertion switches in the
   // agent's connect phase.  Turn it off when several agents with different
@@ -58,12 +71,36 @@ class axi5_agent_cfg #(
   // atomic's ID free on both channels.
   bit          atomic_id_both_channels = 1'b0;
 
+  // Master: with QoS_Accept, hold a request whose AxQOS is below the
+  // subordinate's VAxQOSACCEPT for up to this many cycles, then send it
+  // anyway (A4.8.2 permits it; 0 sends at once and ignores the signals).
+  int unsigned master_qos_accept_wait = 0;
+  // Slave: with QoS_Accept, VAWQOSACCEPT and VARQOSACCEPT take a new random
+  // value up to slave_qos_accept_max every slave_qos_accept_period cycles
+  // (period 0 holds them at slave_qos_accept_max).
+  int unsigned slave_qos_accept_period = 0;
+  logic [3:0]  slave_qos_accept_max    = 4'h0;
+  // Slave: with Busy_Support, BBUSY/RBUSY report how many responses are queued
+  // (0, 1-2, 3-5, 6 or more); with slave_busy_random they are random.
+  bit          slave_busy_random     = 1'b0;
+  // Slave: per cent of untranslated requests that use the PRI flow which it
+  // terminates with TRANSFAULT on B or on every R beat (A13.6.4).
+  int unsigned slave_transfault_pct  = 0;
+
   // Slave: negative-test faults in the responses it drives.  Each bit breaks
   // one AXI5 rule so the checks can be shown to fire.
   //   [0] BLOOP != AWLOOP     [1] RLOOP != ARLOOP     [2] BIDUNQ wrong
   //   [3] RIDUNQ wrong        [4] RDATACHK even parity [5] BTRACE/RTRACE wrong
   //   [6] one atomic R beat short of the A6.4.7 count
-  logic [7:0]  slave_axi5_fault    = '0;
+  //   [7] TRANSFAULT on a request that did not use the PRI flow
+  //   [8] TRANSFAULT on the first R beat only of a PRI read
+  //   [9] BBUSY/RBUSY non-zero without Busy_Support
+  //   [10] VAxQOSACCEPT non-zero without QoS_Accept
+  //   [11] BRESPCHK wrong     [12] RIDCHK[0] wrong    [13] RVALIDCHK not inverted
+  logic [15:0] slave_axi5_fault    = '0;
+  // Master: negative-test faults in its check signals (Odd_Parity_Byte_All).
+  //   [0] AWADDRCHK[0] wrong  [1] WSTRBCHK[0] wrong  [2] ARLENCHK wrong
+  logic [2:0]  master_parity_fault = '0;
 
   // Monitor enable (analysis + stats). Disable when multiple agents share the
   // same vif to avoid duplicate transaction capture.
@@ -230,6 +267,77 @@ class axi5_agent_cfg #(
     loop_r_width        = w;
   endfunction
 
+  // The AXI5 extensions as a set: RME with MEC, NSAID, PBHA, SUBSYSID_WIDTH 8,
+  // MPAM_12_1, untranslated transactions version v (with MMUFLOW, SID 32 and
+  // SSID 20 bits), Busy and QoS accept.
+  function void enable_all_ext(int unsigned v = 4);
+    rme_support     = 1'b1;
+    mec_support     = 1'b1;
+    nsaid_support   = 1'b1;
+    pbha_support    = 1'b1;
+    subsysid_width  = 8;
+    mpam_support    = 12;
+    untranslated    = v;
+    sid_width       = 32;
+    ssid_width      = 20;
+    mmuflow_present = 1'b1;
+    busy_support    = 1'b1;
+    qos_accept      = 1'b1;
+  endfunction
+
+  // MPAM_WIDTH from MPAM_Support and RME_Support (A12.1.2).
+  function int unsigned mpam_width();
+    if (mpam_support == 9)  return rme_support ? 12 : 11;
+    if (mpam_support == 12) return rme_support ? 15 : 14;
+    return 0;
+  endfunction
+
+  // BRESP_WIDTH and RRESP_WIDTH: 3 once untranslated transactions are v2 or
+  // later (Tables A3.27 and A3.30), else 2.
+  function int unsigned resp_width();
+    return (untranslated >= 2) ? 3 : 2;
+  endfunction
+
+  // Is the request untranslated?  v1 and v2 have no AxMMUVALID, so every
+  // request is; from v3 AxMMUVALID says (A13.7).
+  function bit req_untranslated(axi5_req_ext_t e);
+    if (untranslated == 0) return 1'b0;
+    if (untranslated <= 2) return 1'b1;
+    return e.mmuvalid;
+  endfunction
+
+  // An untranslated request that uses the PRI flow, the only kind that may
+  // get TRANSFAULT (A13.6.4).
+  function bit req_pri(axi5_req_ext_t e);
+    return req_untranslated(e) && (untranslated >= 2) && mmuflow_present && (e.mmuflow == AXI5_FLOW_PRI);
+  endfunction
+
+  // The attributes as the link carries them: fields the properties leave out
+  // are cleared, and widths are applied.
+  function axi5_req_ext_t mask_ext(axi5_req_ext_t e);
+    axi5_req_ext_t m;
+    m = e;
+    if (!rme_support) m.nse = 1'b0;
+    if (!mec_support) m.mecid = '0;
+    if (!nsaid_support) m.nsaid = '0;
+    if (!pbha_support) m.pbha = '0;
+    m.subsysid = (subsysid_width >= 8) ? m.subsysid : (m.subsysid & 8'((1 << subsysid_width) - 1));
+    m.mpam = m.mpam & 15'((1 << mpam_width()) - 1);
+    if (untranslated == 0) begin
+      m.mmuvalid = 1'b0; m.mmusecsid = '0; m.mmusid = '0; m.mmussidv = 1'b0; m.mmussid = '0;
+      m.mmuatst = 1'b0; m.mmuflow = '0;
+    end else begin
+      if (untranslated <= 2) m.mmuvalid = 1'b1;   // no AxMMUVALID: its default
+      if (!rme_support) m.mmusecsid[1] = 1'b0;
+      m.mmusid  = (sid_width >= 32) ? m.mmusid : (m.mmusid & 32'((64'h1 << sid_width) - 1));
+      m.mmussid = m.mmussid & 20'((1 << ssid_width) - 1);
+      if (ssid_width == 0) m.mmussidv = 1'b0;
+      if (!(mmuflow_present && untranslated == 1)) m.mmuatst = 1'b0;
+      if (!(mmuflow_present && untranslated >= 2)) m.mmuflow = '0;
+    end
+    return m;
+  endfunction
+
   function logic [7:0] loop_w_mask();
     return (loop_w_width >= 8) ? 8'hff : 8'((1 << loop_w_width) - 1);
   endfunction
@@ -268,6 +376,25 @@ class axi5_agent_cfg #(
     `uvm_field_int(trace_signals, UVM_DEFAULT)
     `uvm_field_int(loop_w_width, UVM_DEFAULT)
     `uvm_field_int(loop_r_width, UVM_DEFAULT)
+    `uvm_field_int(rme_support, UVM_DEFAULT)
+    `uvm_field_int(mec_support, UVM_DEFAULT)
+    `uvm_field_int(nsaid_support, UVM_DEFAULT)
+    `uvm_field_int(pbha_support, UVM_DEFAULT)
+    `uvm_field_int(subsysid_width, UVM_DEFAULT)
+    `uvm_field_int(mpam_support, UVM_DEFAULT)
+    `uvm_field_int(untranslated, UVM_DEFAULT)
+    `uvm_field_int(sid_width, UVM_DEFAULT)
+    `uvm_field_int(ssid_width, UVM_DEFAULT)
+    `uvm_field_int(mmuflow_present, UVM_DEFAULT)
+    `uvm_field_int(busy_support, UVM_DEFAULT)
+    `uvm_field_int(qos_accept, UVM_DEFAULT)
+    `uvm_field_int(parity_all, UVM_DEFAULT)
+    `uvm_field_int(master_parity_fault, UVM_DEFAULT)
+    `uvm_field_int(master_qos_accept_wait, UVM_DEFAULT)
+    `uvm_field_int(slave_qos_accept_period, UVM_DEFAULT)
+    `uvm_field_int(slave_qos_accept_max, UVM_DEFAULT)
+    `uvm_field_int(slave_busy_random, UVM_DEFAULT)
+    `uvm_field_int(slave_transfault_pct, UVM_DEFAULT)
     `uvm_field_int(push_props_to_vif, UVM_DEFAULT)
     `uvm_field_int(wakeup_lead_cycles, UVM_DEFAULT)
     `uvm_field_int(wakeup_idle_cycles, UVM_DEFAULT)
