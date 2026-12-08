@@ -10,7 +10,7 @@ import re
 import sys
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
-PROTOCOLS = ["apb", "ahb", "axi4", "axi4_lite", "axi4_stream"]
+PROTOCOLS = ["apb", "ahb", "axi4", "axi4_lite", "axi4_stream", "axi5"]
 
 
 def core_files(path):
@@ -67,7 +67,7 @@ def main():
     for p in PROTOCOLS:
         for f in glob.glob(os.path.join(ROOT, p, "sv", "**", "*.sv*"), recursive=True):
             rel = os.path.relpath(f, ROOT)
-            if rel.endswith("axi4_assertions.sv"):
+            if rel.endswith(("axi4_assertions.sv", "axi5_assertions.sv")):
                 continue  # standalone bind module, compiled on its own
             if rel not in packaged:
                 problems.append(f"{rel} is not in {p}/kvips_{p}.core")
