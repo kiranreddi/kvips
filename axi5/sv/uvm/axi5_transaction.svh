@@ -66,6 +66,11 @@ class axi5_item #(
   logic [POISON_W-1:0]      poison[];
   // Negative testing: drive WDATACHK with even parity on this request.
   bit                       bad_datachk = 1'b0;
+  // RME, MEC, NSAID, PBHA, SUBSYSID, MPAM and untranslated-transaction
+  // attributes (axi5_types_pkg::axi5_req_ext_t).  The master clears the fields
+  // the link does not have (axi5_agent_cfg::mask_ext).  axi5_rand_ext() in
+  // axi5_sequences.svh picks a legal set.
+  rand axi5_req_ext_t       ext;
 
   // ---------------------------------------------------------------------------
   // AXI5 response fields, as observed
@@ -75,6 +80,8 @@ class axi5_item #(
   bit                       resp_idunq;
   bit                       resp_trace;
   logic [7:0]               resp_loop;
+  // BBUSY, or RBUSY of the last R beat (A3.3.3).
+  logic [1:0]               resp_busy;
   // Read data of an AtomicLoad, AtomicSwap or AtomicCompare.
   logic [DATA_W-1:0]        atomic_rdata[];
   axi5_resp_e               atomic_rresp[];
@@ -106,6 +113,7 @@ class axi5_item #(
   }
   constraint c_axi5_defaults {
     soft atop  == '0;
+    soft ext   == '0;
     soft idunq == 1'b0;
     soft trace == 1'b0;
     soft loop  == '0;
@@ -332,9 +340,11 @@ class axi5_item #(
     `uvm_field_int(loop,  UVM_DEFAULT)
     `uvm_field_array_int(poison, UVM_DEFAULT)
     `uvm_field_int(bad_datachk, UVM_DEFAULT)
+    `uvm_field_int(ext, UVM_DEFAULT)
     `uvm_field_int(resp_idunq, UVM_DEFAULT)
     `uvm_field_int(resp_trace, UVM_DEFAULT)
     `uvm_field_int(resp_loop,  UVM_DEFAULT)
+    `uvm_field_int(resp_busy,  UVM_DEFAULT)
     `uvm_field_array_int(atomic_rdata, UVM_DEFAULT)
     `uvm_field_array_enum(axi5_resp_e, atomic_rresp, UVM_DEFAULT)
     `uvm_field_array_int(atomic_rpoison, UVM_DEFAULT)

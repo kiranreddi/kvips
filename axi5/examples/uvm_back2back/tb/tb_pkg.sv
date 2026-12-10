@@ -1692,6 +1692,21 @@ package tb_pkg;
       vif.aridunq <= 0; vif.artrace <= 0; vif.arloop <= 0;
       vif.ridunq <= 0; vif.rpoison <= 0; vif.rtrace <= 0; vif.rloop <= 0;
       vif.wdatachk <= par(64'h0); vif.rdatachk <= par(64'h0);
+      set_aw_ext('0); set_ar_ext('0);
+      vif.bbusy <= 0; vif.rbusy <= 0; vif.vawqosaccept <= 0; vif.varqosaccept <= 0;
+    endtask
+
+    task automatic set_aw_ext(axi5_req_ext_t e);
+      vif.awnse <= e.nse; vif.awmmuvalid <= e.mmuvalid; vif.awmmusecsid <= e.mmusecsid;
+      vif.awmmusid <= e.mmusid; vif.awmmussidv <= e.mmussidv; vif.awmmussid <= e.mmussid;
+      vif.awmmuatst <= e.mmuatst; vif.awmmuflow <= e.mmuflow; vif.awpbha <= e.pbha;
+      vif.awmecid <= e.mecid; vif.awnsaid <= e.nsaid; vif.awsubsysid <= e.subsysid; vif.awmpam <= e.mpam;
+    endtask
+    task automatic set_ar_ext(axi5_req_ext_t e);
+      vif.arnse <= e.nse; vif.armmuvalid <= e.mmuvalid; vif.armmusecsid <= e.mmusecsid;
+      vif.armmusid <= e.mmusid; vif.armmussidv <= e.mmussidv; vif.armmussid <= e.mmussid;
+      vif.armmuatst <= e.mmuatst; vif.armmuflow <= e.mmuflow; vif.arpbha <= e.pbha;
+      vif.armecid <= e.mecid; vif.arnsaid <= e.nsaid; vif.arsubsysid <= e.subsysid; vif.armpam <= e.mpam;
     endtask
 
     // Odd parity per byte (A16.2.3); bad_par flips bit 0 for the A31 tests.
@@ -1705,10 +1720,11 @@ package tb_pkg;
 
     // AW handshake (awready is high unless wait > 0).
     task automatic aw(logic [ID_W-1:0] id, logic [ADDR_W-1:0] addr, logic [7:0] len, logic [2:0] size,
-                      logic [1:0] burst, bit lock = 0, int unsigned wait_c = 0, bit change = 0);
+                      logic [1:0] burst, bit lock = 0, int unsigned wait_c = 0, bit change = 0,
+                      logic [2:0] prot = 3'b000);
       nedge();
       vif.awid <= id; vif.awaddr <= addr; vif.awlen <= len; vif.awsize <= size;
-      vif.awburst <= burst; vif.awlock <= lock; vif.awprot <= 3'b000; vif.awvalid <= 1;
+      vif.awburst <= burst; vif.awlock <= lock; vif.awprot <= prot; vif.awvalid <= 1;
       vif.awready <= (wait_c == 0);
       for (int unsigned i = 0; i < wait_c; i++) begin
         nedge();
@@ -1734,7 +1750,7 @@ package tb_pkg;
         w_beat(64'h1000 + i, (i == beats - 1) && !drop_last);
     endtask
 
-    task automatic b(logic [ID_W-1:0] id, logic [1:0] resp = 2'b00, int unsigned wait_c = 0, bit change = 0);
+    task automatic b(logic [ID_W-1:0] id, logic [2:0] resp = 3'b000, int unsigned wait_c = 0, bit change = 0);
       nedge();
       vif.bid <= id; vif.bresp <= resp; vif.bvalid <= 1; vif.bready <= (wait_c == 0);
       for (int unsigned i = 0; i < wait_c; i++) begin
@@ -1746,10 +1762,11 @@ package tb_pkg;
     endtask
 
     task automatic ar(logic [ID_W-1:0] id, logic [ADDR_W-1:0] addr, logic [7:0] len, logic [2:0] size,
-                      logic [1:0] burst, bit lock = 0, int unsigned wait_c = 0, bit change = 0);
+                      logic [1:0] burst, bit lock = 0, int unsigned wait_c = 0, bit change = 0,
+                      logic [2:0] prot = 3'b000);
       nedge();
       vif.arid <= id; vif.araddr <= addr; vif.arlen <= len; vif.arsize <= size;
-      vif.arburst <= burst; vif.arlock <= lock; vif.arprot <= 3'b000; vif.arvalid <= 1;
+      vif.arburst <= burst; vif.arlock <= lock; vif.arprot <= prot; vif.arvalid <= 1;
       vif.arready <= (wait_c == 0);
       for (int unsigned i = 0; i < wait_c; i++) begin
         nedge();
@@ -1759,7 +1776,7 @@ package tb_pkg;
       nedge(); vif.arvalid <= 0;
     endtask
 
-    task automatic r_beat(logic [ID_W-1:0] id, logic [DATA_W-1:0] data, bit last, logic [1:0] resp = 2'b00,
+    task automatic r_beat(logic [ID_W-1:0] id, logic [DATA_W-1:0] data, bit last, logic [2:0] resp = 3'b000,
                           int unsigned wait_c = 0, bit change = 0);
       nedge();
       vif.rid <= id; vif.rdata <= data; vif.rdatachk <= par(data); vif.rresp <= resp; vif.rlast <= last; vif.rvalid <= 1;
@@ -1778,7 +1795,7 @@ package tb_pkg;
     endtask
 
     // A legal write and read, so every test also shows clean traffic passes.
-    task automatic legal_traffic();
+    virtual task legal_traffic();
       aw(1, 32'h100, 8'd3, 3'd3, 2'b01);
       w_burst(4);
       b(1);
@@ -1938,6 +1955,8 @@ package tb_pkg;
     function new(string name, uvm_component parent); super.new(name, parent); endfunction
     bit atomic_en = 1'b1, unq_en = 1'b1, datachk_en = 1'b1, wakeup_en = 1'b1, trace_on = 1'b0;
     int unsigned loop_w = 8, loop_r = 8;
+    bit rme_en, mec_en, nsaid_en, pbha_en, mmuflow_en, busy_en, qosacc_en;
+    int unsigned subsysid_w, mpam_w, untr_ver, sid_w, ssid_w;
     function void end_of_elaboration_phase(uvm_phase phase);
       super.end_of_elaboration_phase(phase);
       vif.kvips_axi5_atomic_en       = atomic_en;
@@ -1947,7 +1966,45 @@ package tb_pkg;
       vif.kvips_axi5_loop_w_width    = loop_w;
       vif.kvips_axi5_loop_r_width    = loop_r;
       vif.kvips_axi5_trace_checks_on = trace_on;
+      vif.kvips_axi5_rme_en     = rme_en;
+      vif.kvips_axi5_mec_en     = mec_en;
+      vif.kvips_axi5_nsaid_en   = nsaid_en;
+      vif.kvips_axi5_pbha_en    = pbha_en;
+      vif.kvips_axi5_subsysid_w = subsysid_w;
+      vif.kvips_axi5_mpam_w     = mpam_w;
+      vif.kvips_axi5_untr_ver   = untr_ver;
+      vif.kvips_axi5_sid_w      = sid_w;
+      vif.kvips_axi5_ssid_w     = ssid_w;
+      vif.kvips_axi5_mmuflow_en = mmuflow_en;
+      vif.kvips_axi5_busy_en    = busy_en;
+      vif.kvips_axi5_qosacc_en  = qosacc_en;
     endfunction
+
+    // On a v1 or v2 link every request is untranslated, and the legal traffic
+    // goes to the Secure PAS (PROT 0), so it needs the Secure stream context.
+    virtual task legal_traffic();
+      axi5_req_ext_t e;
+      e = '0;
+      if (untr_ver inside {1, 2}) e.mmusecsid = 2'b01;
+      set_aw_ext(e); set_ar_ext(e);
+      super.legal_traffic();
+      set_aw_ext('0); set_ar_ext('0);
+    endtask
+
+    // A one-beat write or read at 0x200 on ID 3 with extension attributes.
+    // PROT 3'b010 is the Non-secure PAS, 3'b000 Secure (with AxNSE 0).
+    task automatic wr_x(axi5_req_ext_t e, logic [2:0] prot, logic [2:0] bresp = 3'b000);
+      set_aw_ext(e);
+      aw(3, 32'h200, 8'd0, 3'd3, 2'b01, 0, 0, 0, prot);
+      set_aw_ext('0);
+      w_burst(1);
+      b(3, bresp);
+    endtask
+    task automatic rd_x(axi5_req_ext_t e, logic [2:0] prot, logic [7:0] len = 0);
+      set_ar_ext(e);
+      ar(3, 32'h200, len, 3'd3, 2'b01, 0, 0, 0, prot);
+      set_ar_ext('0);
+    endtask
 
     // AW with AXI5 fields; they return to zero afterwards.
     task automatic aw5(logic [ID_W-1:0] id, logic [ADDR_W-1:0] addr, logic [7:0] len, logic [2:0] size,
@@ -2056,6 +2113,136 @@ package tb_pkg;
       nedge(); vif.awready <= 1;
       nedge(); vif.awvalid <= 0;
       w_burst(1); b(3);
+    endtask
+  endclass
+
+
+  // A34..A46: the AXI5 extension rules, one broken at a time.
+  // A34: AWNSE without RME_Support.
+  class axi5_neg_a34_nse_test extends axi5_neg5_base_test;
+    `uvm_component_utils(axi5_neg_a34_nse_test)
+    function new(string name, uvm_component parent); super.new(name, parent); rule = 34; endfunction
+    virtual task scenario();
+      axi5_req_ext_t e; e = '0; e.nse = 1; wr_x(e, 3'b010);
+    endtask
+  endclass
+  // A35: AWMECID for a request to the Non-secure PAS.
+  class axi5_neg_a35_mecid_test extends axi5_neg5_base_test;
+    `uvm_component_utils(axi5_neg_a35_mecid_test)
+    function new(string name, uvm_component parent); super.new(name, parent); rule = 35; rme_en = 1; mec_en = 1; endfunction
+    virtual task scenario();
+      axi5_req_ext_t e; e = '0; e.mecid = 16'h0005; wr_x(e, 3'b010);
+    endtask
+  endclass
+  // A36: ARNSAID for a request to the Secure PAS.
+  class axi5_neg_a36_nsaid_test extends axi5_neg5_base_test;
+    `uvm_component_utils(axi5_neg_a36_nsaid_test)
+    function new(string name, uvm_component parent); super.new(name, parent); rule = 36; nsaid_en = 1; endfunction
+    virtual task scenario();
+      axi5_req_ext_t e; e = '0; e.nsaid = 4'h3; rd_x(e, 3'b000); r_burst(3, 1);
+    endtask
+  endclass
+  // A37: AWSUBSYSID bit 4 set with SUBSYSID_WIDTH 4.
+  class axi5_neg_a37_subsysid_test extends axi5_neg5_base_test;
+    `uvm_component_utils(axi5_neg_a37_subsysid_test)
+    function new(string name, uvm_component parent); super.new(name, parent); rule = 37; subsysid_w = 4; endfunction
+    virtual task scenario();
+      axi5_req_ext_t e; e = '0; e.subsysid = 8'h10; wr_x(e, 3'b010);
+    endtask
+  endclass
+  // A38: ARMPAM bit 11 set with MPAM_WIDTH 11.
+  class axi5_neg_a38_mpam_test extends axi5_neg5_base_test;
+    `uvm_component_utils(axi5_neg_a38_mpam_test)
+    function new(string name, uvm_component parent); super.new(name, parent); rule = 38; mpam_w = 11; endfunction
+    virtual task scenario();
+      axi5_req_ext_t e; e = '0; e.mpam = 15'h0800; rd_x(e, 3'b010); r_burst(3, 1);
+    endtask
+  endclass
+  // A39: ARMMUSID on a link without untranslated transactions.
+  class axi5_neg_a39_mmu_absent_test extends axi5_neg5_base_test;
+    `uvm_component_utils(axi5_neg_a39_mmu_absent_test)
+    function new(string name, uvm_component parent); super.new(name, parent); rule = 39; endfunction
+    virtual task scenario();
+      axi5_req_ext_t e; e = '0; e.mmusid = 32'h1; rd_x(e, 3'b010); r_burst(3, 1);
+    endtask
+  endclass
+  // A40: AWMMUSSID with AWMMUSSIDV low (v1, SSID_WIDTH 8).
+  class axi5_neg_a40_ssid_test extends axi5_neg5_base_test;
+    `uvm_component_utils(axi5_neg_a40_ssid_test)
+    function new(string name, uvm_component parent); super.new(name, parent); rule = 40; untr_ver = 1; ssid_w = 8; endfunction
+    virtual task scenario();
+      axi5_req_ext_t e; e = '0; e.mmussid = 20'h5; wr_x(e, 3'b010);
+    endtask
+  endclass
+  // A41: a Non-secure stream context with the Secure PAS (v1).
+  class axi5_neg_a41_secsid_pas_test extends axi5_neg5_base_test;
+    `uvm_component_utils(axi5_neg_a41_secsid_pas_test)
+    function new(string name, uvm_component parent); super.new(name, parent); rule = 41; untr_ver = 1; endfunction
+    virtual task scenario();
+      axi5_req_ext_t e; e = '0; e.mmusecsid = 2'b00; wr_x(e, 3'b000);
+    endtask
+  endclass
+  // A41: the ATST flow with a Secure stream context (v2).
+  class axi5_neg_a41_atst_secure_test extends axi5_neg5_base_test;
+    `uvm_component_utils(axi5_neg_a41_atst_secure_test)
+    function new(string name, uvm_component parent); super.new(name, parent); rule = 41; untr_ver = 2; mmuflow_en = 1; endfunction
+    virtual task scenario();
+      axi5_req_ext_t e; e = '0; e.mmusecsid = 2'b01; e.mmuflow = 2'b01; rd_x(e, 3'b000); r_burst(3, 1);
+    endtask
+  endclass
+  // A42: an untranslated and a translated write in flight on one AWID (v4).
+  class axi5_neg_a42_mmuvalid_mix_test extends axi5_neg5_base_test;
+    `uvm_component_utils(axi5_neg_a42_mmuvalid_mix_test)
+    function new(string name, uvm_component parent); super.new(name, parent); rule = 42; untr_ver = 4; endfunction
+    virtual task scenario();
+      axi5_req_ext_t e; e = '0; e.mmuvalid = 1;
+      set_aw_ext(e); aw(3, 32'h200, 8'd0, 3'd3, 2'b01, 0, 0, 0, 3'b010);
+      set_aw_ext('0); aw(3, 32'h300, 8'd0, 3'd3, 2'b01, 0, 0, 0, 3'b010);
+      w_burst(1); w_burst(1); b(3); b(3);
+    endtask
+  endclass
+  // A43: TRANSFAULT on B for a write that used the Stall flow (v2).
+  class axi5_neg_a43_transfault_test extends axi5_neg5_base_test;
+    `uvm_component_utils(axi5_neg_a43_transfault_test)
+    function new(string name, uvm_component parent); super.new(name, parent); rule = 43; untr_ver = 2; mmuflow_en = 1; endfunction
+    virtual task scenario();
+      axi5_req_ext_t e; e = '0; wr_x(e, 3'b010, 3'b101);
+    endtask
+  endclass
+  // A43: BRESP DEFER without WriteDeferrable.
+  class axi5_neg_a43_defer_test extends axi5_neg5_base_test;
+    `uvm_component_utils(axi5_neg_a43_defer_test)
+    function new(string name, uvm_component parent); super.new(name, parent); rule = 43; endfunction
+    virtual task scenario();
+      aw(3, 32'h200, 8'd0, 3'd3, 2'b01); w_burst(1); b(3, 3'b100);
+    endtask
+  endclass
+  // A44: a two-beat PRI read with TRANSFAULT on its first beat only (v2).
+  class axi5_neg_a44_transfault_partial_test extends axi5_neg5_base_test;
+    `uvm_component_utils(axi5_neg_a44_transfault_partial_test)
+    function new(string name, uvm_component parent); super.new(name, parent); rule = 44; untr_ver = 2; mmuflow_en = 1; endfunction
+    virtual task scenario();
+      axi5_req_ext_t e; e = '0; e.mmuflow = 2'b11; rd_x(e, 3'b010, 8'd1);
+      r_beat(3, 64'h0, 0, 3'b101); r_beat(3, 64'h0, 1, 3'b000);
+    endtask
+  endclass
+  // A45: BBUSY without Busy_Support.
+  class axi5_neg_a45_busy_test extends axi5_neg5_base_test;
+    `uvm_component_utils(axi5_neg_a45_busy_test)
+    function new(string name, uvm_component parent); super.new(name, parent); rule = 45; endfunction
+    virtual task scenario();
+      aw(3, 32'h200, 8'd0, 3'd3, 2'b01); w_burst(1);
+      vif.bbusy <= 2'b10; b(3); vif.bbusy <= 2'b00;
+    endtask
+  endclass
+  // A46: VAWQOSACCEPT without QoS_Accept.
+  class axi5_neg_a46_qos_accept_test extends axi5_neg5_base_test;
+    `uvm_component_utils(axi5_neg_a46_qos_accept_test)
+    function new(string name, uvm_component parent); super.new(name, parent); rule = 46; endfunction
+    virtual task scenario();
+      nedge(); vif.vawqosaccept <= 4'h2;
+      nedge(); vif.vawqosaccept <= 4'h0;
+      aw(3, 32'h200, 8'd0, 3'd3, 2'b01); w_burst(1); b(3);
     endtask
   endclass
 

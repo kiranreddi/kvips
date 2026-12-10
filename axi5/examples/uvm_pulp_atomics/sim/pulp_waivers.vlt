@@ -1,0 +1,4 @@
+`verilator_config
+// Lint findings inside the third-party pulp RTL are theirs to fix, not ours.
+lint_off -file "*/.deps/pulp/*"
+lint_off -rule UNOPTFLAT -file "*/.deps/pulp/*"

@@ -117,3 +117,6 @@ __pycache__/
 # OS
 .DS_Store
 Thumbs.db
+
+# Third-party RTL fetched at build time (scripts/fetch-pulp-atomics.sh)
+.deps/

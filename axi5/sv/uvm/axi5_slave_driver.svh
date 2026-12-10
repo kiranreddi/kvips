@@ -183,6 +183,7 @@ class axi5_slave_driver #(
     logic                 idunq;
     logic                 trace;
     logic [7:0]           loop;
+    logic                 pri;      // untranslated, PRI flow (A13.6.4)
   } aw_t;
 
   typedef struct packed {
@@ -200,6 +201,8 @@ class axi5_slave_driver #(
     // Read data of an atomic: its R beats come from atomic_rdata[id].
     logic                 is_atomic;
     int unsigned          nbeats;
+    logic                 pri;
+    logic                 tf_first; // fault[8]: TRANSFAULT on the first beat only
   } ar_t;
 
   localparam int POISON_W = (DATA_W + 63) / 64;
@@ -285,6 +288,95 @@ class axi5_slave_driver #(
     vif.rdatachk <= '0;
     vif.rtrace  <= 1'b0;
     vif.rloop   <= '0;
+    vif.bbusy   <= '0;
+    vif.rbusy   <= '0;
+    vif.vawqosaccept <= '0;
+    vif.varqosaccept <= '0;
+  endtask
+
+  // ---------------------------------------------------------------------------
+  // AXI5 extensions: TRANSFAULT, Busy, QoS accept
+  // ---------------------------------------------------------------------------
+  // TRANSFAULT for an untranslated PRI-flow request, slave_transfault_pct of
+  // the time (A13.6.4).  fault[7] sends it for any request instead.
+  function automatic bit pick_transfault(bit pri);
+    if (cfg.slave_axi5_fault[7] && !pri) return 1'b1;
+    return pri && (cfg.slave_transfault_pct != 0) && ($urandom_range(99, 0) < cfg.slave_transfault_pct);
+  endfunction
+
+  // BBUSY/RBUSY (A3.3.3): queued responses as a level, or random.
+  function automatic logic [1:0] busy_level();
+    int unsigned n;
+    if (!cfg.busy_support) return cfg.slave_axi5_fault[9] ? 2'b01 : 2'b00;
+    if (cfg.slave_busy_random) return 2'($urandom_range(3, 0));
+    n = b_q.size() + ar_q.size();
+    if (n == 0) return 2'b00;
+    if (n <= 2) return 2'b01;
+    if (n <= 5) return 2'b10;
+    return 2'b11;
+  endfunction
+
+  // Check_Type = Odd_Parity_Byte_All (A16.2.3): the subordinate's check
+  // signals follow what it drives.  RDATACHK is driven with each beat.
+  // fault[11] flips BRESPCHK, [12] RIDCHK[0], [13] leaves RVALIDCHK equal to
+  // RVALID.
+  task automatic chk_gen_loop();
+    if (!cfg.parity_all) begin
+      set_sub_chk(1'b0);
+      return;
+    end
+    forever begin
+      set_sub_chk(1'b1);
+      @(vif.sub_out);
+    end
+  endtask
+
+  function automatic void set_sub_chk(bit on);
+    logic [31:0] rid_p;
+    vif.awreadychk = on ? ~vif.awready : 1'b0;
+    vif.wreadychk  = on ? ~vif.wready  : 1'b0;
+    vif.arreadychk = on ? ~vif.arready : 1'b0;
+    vif.bvalidchk  = on ? ~vif.bvalid  : 1'b0;
+    vif.rvalidchk  = on ? (cfg.slave_axi5_fault[13] ? vif.rvalid : ~vif.rvalid) : 1'b0;
+    vif.vawqosacceptchk = on ? axi5_par1(256'(vif.vawqosaccept)) : 1'b0;
+    vif.varqosacceptchk = on ? axi5_par1(256'(vif.varqosaccept)) : 1'b0;
+    vif.bidchk    = on ? axi5_par8(256'({vif.bidunq, vif.bid})) : '0;
+    vif.brespchk  = on ? (axi5_par1(256'({vif.bbusy, vif.bresp})) ^ cfg.slave_axi5_fault[11]) : 1'b0;
+    vif.buserchk  = on ? axi5_par8(256'(vif.buser)) : '0;
+    vif.btracechk = on ? ~vif.btrace : 1'b0;
+    vif.bloopchk  = on ? axi5_par1(256'(vif.bloop)) : 1'b0;
+    rid_p = axi5_par8(256'({vif.ridunq, vif.rid}));
+    rid_p[0] ^= cfg.slave_axi5_fault[12];
+    vif.ridchk    = on ? rid_p : '0;
+    vif.rrespchk  = on ? axi5_par1(256'({vif.rbusy, vif.rresp})) : 1'b0;
+    vif.rlastchk  = on ? ~vif.rlast : 1'b0;
+    vif.ruserchk  = on ? axi5_par8(256'(vif.ruser)) : '0;
+    vif.rpoisonchk = on ? axi5_par8(256'(vif.rpoison)) : '0;
+    vif.rtracechk = on ? ~vif.rtrace : 1'b0;
+    vif.rloopchk  = on ? axi5_par1(256'(vif.rloop)) : 1'b0;
+  endfunction
+
+  // VAWQOSACCEPT and VARQOSACCEPT (A4.8.2).
+  task automatic qos_accept_loop();
+    forever begin
+      @(negedge vif.aclk);
+      if (vif.areset_n !== 1'b1) begin
+        vif.vawqosaccept <= '0;
+        vif.varqosaccept <= '0;
+        continue;
+      end
+      if (!cfg.qos_accept) begin
+        vif.vawqosaccept <= cfg.slave_axi5_fault[10] ? 4'h1 : 4'h0;
+        vif.varqosaccept <= '0;
+      end else if (cfg.slave_qos_accept_period == 0) begin
+        vif.vawqosaccept <= cfg.slave_qos_accept_max;
+        vif.varqosaccept <= cfg.slave_qos_accept_max;
+      end else begin
+        vif.vawqosaccept <= 4'($urandom_range(int'(cfg.slave_qos_accept_max), 0));
+        vif.varqosaccept <= 4'($urandom_range(int'(cfg.slave_qos_accept_max), 0));
+        repeat (cfg.slave_qos_accept_period - 1) @(negedge vif.aclk);
+      end
+    end
   endtask
 
   // ---------------------------------------------------------------------------
@@ -664,6 +756,8 @@ class axi5_slave_driver #(
       ar_accept_loop();
       r_respond_loop();
       slave_reset_loop();
+      qos_accept_loop();
+      chk_gen_loop();
     join
   endtask
 
@@ -748,6 +842,11 @@ class axi5_slave_driver #(
       aw.idunq = vif.awidunq;
       aw.trace = vif.awtrace;
       aw.loop  = vif.awloop;
+      aw.pri   = cfg.req_pri(axi5_req_ext_t'(vif.aw_ext));
+      if (!aw.err && pick_transfault(aw.pri)) begin
+        aw.err = 1'b1;
+        aw.err_resp = AXI5_RESP_TRANSFAULT;
+      end
       // A subordinate without atomic support answers an atomic with an error
       // (A6.4.8), on both B and R.
       if ((aw.atop != '0) && !cfg.atomic_transactions && !aw.err) begin
@@ -924,6 +1023,8 @@ class axi5_slave_driver #(
             ar.loop  = cur_aw.loop;
             ar.is_atomic = 1'b1;
             ar.nbeats = atomic_rdata[cur_aw.id].size();
+            ar.pri   = cur_aw.pri;
+            ar.tf_first = 1'b0;
             ar_q.push_back(ar);
             outstanding_r++;
           end
@@ -1039,6 +1140,7 @@ class axi5_slave_driver #(
       vif.bidunq <= cfg.unique_id_support ? (b.idunq ^ cfg.slave_axi5_fault[2]) : 1'b0;
       vif.btrace <= cfg.trace_signals ? (b.trace ^ cfg.slave_axi5_fault[5]) : 1'b0;
       vif.bloop  <= (b.loop ^ {7'b0, cfg.slave_axi5_fault[0]}) & cfg.loop_w_mask();
+      vif.bbusy  <= busy_level();
       vif.bvalid <= 1'b1;
 
       cycles = 0;
@@ -1115,6 +1217,8 @@ class axi5_slave_driver #(
       ar.is_atomic = 1'b0;
       ar.nbeats = int'(vif.arlen) + 1;
       ar.resp  = AXI5_RESP_OKAY;
+      ar.pri   = cfg.req_pri(axi5_req_ext_t'(vif.ar_ext));
+      ar.tf_first = cfg.slave_axi5_fault[8] && ar.pri && (vif.arlen != 0);
       if (txn_outside_regions(ar.addr, ar.len, ar.size, ar.burst)) begin
         ar.resp = AXI5_RESP_DECERR;
         excl_clear_reservation(ar.id);
@@ -1133,6 +1237,7 @@ class axi5_slave_driver #(
         end
       end
       ar.resp = call_resp_cbs(1'b0, ar.id, ar.addr, ar.len, ar.size, ar.burst, ar.lock, ar.resp);
+      if ((ar.resp == AXI5_RESP_OKAY) && pick_transfault(ar.pri)) ar.resp = AXI5_RESP_TRANSFAULT;
       ar_q.push_back(ar);
       outstanding_r++;
       if (cfg.trace_enable) `uvm_info(RID, $sformatf("AR accepted id=0x%0h addr=0x%0h len=%0d", ar.id, ar.addr, ar.len), UVM_MEDIUM)
@@ -1146,7 +1251,7 @@ class axi5_slave_driver #(
     logic [DATA_W-1:0] d;
     logic [POISON_W-1:0] pz;
     bit is_err;
-    is_err = (ar.resp == AXI5_RESP_SLVERR) || (ar.resp == AXI5_RESP_DECERR);
+    is_err = axi5_resp_is_error(ar.resp) || ar.tf_first;
     if (ar.is_atomic) begin
       d  = (atomic_rdata.exists(ar.id) && (atomic_rdata[ar.id].size() != 0)) ? atomic_rdata[ar.id].pop_front() : '0;
       pz = (atomic_rpoison.exists(ar.id) && (atomic_rpoison[ar.id].size() != 0)) ? atomic_rpoison[ar.id].pop_front() : '0;
@@ -1156,7 +1261,8 @@ class axi5_slave_driver #(
     end
     vif.rid    <= ar.id;
     vif.rdata  <= d;
-    vif.rresp  <= ar.resp;
+    vif.rresp  <= ar.tf_first ? ((i == 0) ? AXI5_RESP_TRANSFAULT : AXI5_RESP_OKAY) : ar.resp;
+    vif.rbusy  <= busy_level();
     vif.rlast  <= (i == (beats-1));
     vif.ruser  <= ar.user;
     vif.rpoison  <= cfg.poison ? pz : '0;

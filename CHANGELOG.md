@@ -21,6 +21,25 @@ All notable changes to KVIPS. Dates are release dates; the format follows
   carried over from AXI4, plus atomic known-answer, random and pipelined tests,
   seven slave fault tests and 20 negative assertion tests. New CI job
   `AXI5 BK2BK CI`.
+- AXI5 extensions: RME (`AxNSE`), Memory Encryption Contexts (`AxMECID`),
+  Non-secure access IDs, PBHA, subsystem ID, MPAM, untranslated transactions
+  v1 to v4 (stream and substream IDs, the four SMMU flows, translated and
+  untranslated requests mixed), 3-bit `BRESP`/`RRESP` with TRANSFAULT, the
+  Busy indicator, QoS accept, and parity on every signal
+  (`Check_Type = Odd_Parity_Byte_All`). Each is a property in the agent config
+  and is off by default. `axi5_ext_gen` picks legal attributes for a link.
+  Assertions A34 to A52, with the same checks in the UVM checker; each has a
+  negative or fault test. The back-to-back regression is now 136 tests.
+- AXI5 bench against third-party RTL (`axi5/examples/uvm_pulp_atomics`): the
+  KVIPS master drives atomics into pulp-platform's `axi_riscv_atomics` (v0.8.3,
+  fetched and pinned by `scripts/fetch-pulp-atomics.sh`), with a KVIPS slave as
+  the memory behind it. All 819 atomics the adapter carried out across the four
+  tests matched the KVIPS reference model. The KVIPS checks found four places
+  where the adapter departs from the spec; the bench README lists them, with the
+  workaround each test uses. New CI job `AXI5 third-party RTL CI`.
+- AXI5 sequences: `allow_big_endian` and `compare_max_bytes` knobs. AXI5
+  master: `atomic_id_both_channels`, for a subordinate that cannot handle an
+  AtomicStore sharing its ID with an outstanding read.
 - Seeds and run records. Every simulation started through a bench's
   `run_verilator.sh` can be given a seed (`KVIPS_SEED=N` or
   `+verilator+seed+N`, 1 to 2147483647, anything else is rejected) and writes a

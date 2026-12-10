@@ -1,5 +1,5 @@
 # AXI5 verification plan (AMBA AXI Protocol Specification, Issue L,
-# ARM IHI 0022).  A1..A22 are the AXI4 rules, which AXI5 keeps; A23..A33 are
+# ARM IHI 0022).  A1..A22 are the AXI4 rules, which AXI5 keeps; A23..A52 are
 # the AXI5 features KVIPS supports.  Section numbers (A6.4.3 and so on) refer
 # to Issue L.
 #
@@ -9,7 +9,9 @@
 # name below exists in the sources listed here; CI runs it on every push.
 #
 # The AXI5 negative tests drive a scripted bus (the KVIPS agents are
-# monitor-only) so each one breaks exactly one rule.
+# monitor-only) so each one breaks exactly one rule.  The parity rules
+# (A47..A52) use fault tests instead: a KVIPS agent drives one wrong check
+# signal, and no other rule may fire.
 #
 # assertion: a label, a list of labels, or fail:N for a rule checked by
 # procedural code that reports through the fail hook.
@@ -291,6 +293,142 @@ rules:
     negative: axi5_neg_a33_btrace_test
     note: Off unless kvips_axi5_trace_checks_on is set; the UVM checker warns by default and errors with trace_echo_strict.
 
+  - id: A34
+    title: AxNSE only on a link with RME_Support
+    spec_ref: A4.5.4
+    assertion: [a_kvips_aw_nse, a_kvips_ar_nse]
+    coverage: [pas]
+    tests: [axi5_ext_attrs_test, axi5_all_ext_test]
+    negative: axi5_neg_a34_nse_test
+  - id: A35
+    title: AxMECID zero without MEC_Support, and non-zero only for the Realm PAS
+    spec_ref: A4.6.1, Table A4.14
+    assertion: [a_kvips_aw_mecid, a_kvips_ar_mecid]
+    coverage: [mecid]
+    tests: [axi5_ext_attrs_test, axi5_untranslated_v4_test, axi5_all_ext_test]
+    negative: axi5_neg_a35_mecid_test
+  - id: A36
+    title: AxNSAID zero without NSAccess_Identifiers, and non-zero only for the Non-secure PAS
+    spec_ref: A10.1.1
+    assertion: [a_kvips_aw_nsaid, a_kvips_ar_nsaid]
+    coverage: [nsaid]
+    tests: [axi5_ext_attrs_test, axi5_untranslated_v4_test, axi5_all_ext_test]
+    negative: axi5_neg_a36_nsaid_test
+  - id: A37
+    title: AxPBHA only with PBHA_Support; AxSUBSYSID inside SUBSYSID_WIDTH
+    spec_ref: A10.2, A10.3
+    assertion: [a_kvips_aw_pbha_sub, a_kvips_ar_pbha_sub]
+    coverage: [pbha, subsysid]
+    tests: [axi5_ext_attrs_test, axi5_all_ext_test]
+    negative: axi5_neg_a37_subsysid_test
+  - id: A38
+    title: AxMPAM inside MPAM_WIDTH (11, 12, 14 or 15 bits; 0 without MPAM_Support)
+    spec_ref: A12.1.2
+    assertion: [a_kvips_aw_mpam, a_kvips_ar_mpam]
+    coverage: [mpam]
+    tests: [axi5_ext_attrs_test, axi5_all_ext_test]
+    negative: axi5_neg_a38_mpam_test
+  - id: A39
+    title: AxMMU signals the Untranslated_Transactions version and MMUFLOW_Present leave out stay at their defaults; SID and SSID inside their widths
+    spec_ref: A13.3, A13.4, A13.6
+    assertion: [a_kvips_aw_mmu_present, a_kvips_ar_mmu_present]
+    coverage: [secsid, flow]
+    tests: [axi5_untranslated_v1_test, axi5_untranslated_v2_test, axi5_untranslated_v4_test]
+    negative: axi5_neg_a39_mmu_absent_test
+  - id: A40
+    title: AxMMUSSID is zero while AxMMUSSIDV is low
+    spec_ref: A13.4.3
+    assertion: [a_kvips_aw_ssid, a_kvips_ar_ssid]
+    coverage: [ssidv]
+    tests: [axi5_untranslated_v1_test, axi5_untranslated_v2_test, axi5_untranslated_v4_test]
+    negative: axi5_neg_a40_ssid_test
+  - id: A41
+    title: AxMMUSECSID is defined, matches the PAS, and the ATST flow keeps its constraints
+    spec_ref: A13.4.1, A13.6.2, Table A13.14
+    assertion: [a_kvips_aw_secsid, a_kvips_ar_secsid]
+    coverage: [secsid, flow, pas]
+    tests: [axi5_untranslated_v1_test, axi5_untranslated_v2_test, axi5_untranslated_v4_test]
+    negative: axi5_neg_a41_secsid_pas_test
+    note: axi5_neg_a41_atst_secure_test also breaks it, with the ATST flow and a Secure stream.
+  - id: A42
+    title: Translated and untranslated requests on one channel never share an ID in flight (v3 and later)
+    spec_ref: A13.7
+    assertion: [fail:42]
+    coverage: [mmu]
+    tests: [axi5_untranslated_v4_test, axi5_all_ext_test]
+    negative: axi5_neg_a42_mmuvalid_mix_test
+  - id: A43
+    title: BRESP and RRESP use only the codes the link has; TRANSFAULT needs a 3-bit response and a PRI-flow request
+    spec_ref: A3.3, A13.6.4
+    assertion: [a_kvips_bresp_code, a_kvips_rresp_code, fail:43]
+    coverage: [transfault]
+    tests: [axi5_untranslated_v2_test, axi5_untranslated_v4_test, axi5_fault_transfault_test]
+    negative: axi5_neg_a43_transfault_test
+    note: axi5_neg_a43_defer_test also breaks it, with a DEFER response.
+  - id: A44
+    title: A read terminated with TRANSFAULT has TRANSFAULT on every R beat
+    spec_ref: A13.6.4
+    assertion: [fail:44]
+    coverage: [transfault]
+    tests: [axi5_untranslated_v2_test, axi5_fault_transfault_partial_test]
+    negative: axi5_neg_a44_transfault_partial_test
+  - id: A45
+    title: BBUSY and RBUSY stay zero without Busy_Support
+    spec_ref: A3.3.3
+    assertion: [a_kvips_bbusy, a_kvips_rbusy]
+    coverage: [busy]
+    tests: [axi5_busy_qos_test, axi5_fault_busy_test]
+    negative: axi5_neg_a45_busy_test
+  - id: A46
+    title: VAWQOSACCEPT and VARQOSACCEPT stay zero without QoS_Accept
+    spec_ref: A4.8.2
+    assertion: a_kvips_qos_accept
+    coverage: [qos_accept]
+    tests: [axi5_busy_qos_test, axi5_fault_qos_accept_test]
+    negative: axi5_neg_a46_qos_accept_test
+  - id: A47
+    title: Odd_Parity_Byte_All control check signals (VALID, READY, AWAKEUP, VAxQOSACCEPT) are correct while ARESETn is high
+    spec_ref: A16.2.3, Table A16.4
+    assertion: [fail:47]
+    coverage: [parity_all]
+    tests: [axi5_parity_all_test, axi5_all_ext_test]
+    negative: axi5_fault_parity_ctl_test
+  - id: A48
+    title: Odd_Parity_Byte_All AW payload check signals are correct while AWVALID is high
+    spec_ref: A16.2.3, Table A16.4
+    assertion: [fail:48]
+    coverage: [parity_all]
+    tests: [axi5_parity_all_test, axi5_all_ext_test]
+    negative: axi5_fault_parity_aw_test
+  - id: A49
+    title: Odd_Parity_Byte_All W payload check signals (other than WDATACHK, A31) are correct while WVALID is high
+    spec_ref: A16.2.3, Table A16.4
+    assertion: [fail:49]
+    coverage: [parity_all]
+    tests: [axi5_parity_all_test, axi5_all_ext_test]
+    negative: axi5_fault_parity_w_test
+  - id: A50
+    title: Odd_Parity_Byte_All B payload check signals are correct while BVALID is high
+    spec_ref: A16.2.3, Table A16.4
+    assertion: [fail:50]
+    coverage: [parity_all]
+    tests: [axi5_parity_all_test, axi5_all_ext_test]
+    negative: axi5_fault_parity_b_test
+  - id: A51
+    title: Odd_Parity_Byte_All AR payload check signals are correct while ARVALID is high
+    spec_ref: A16.2.3, Table A16.4
+    assertion: [fail:51]
+    coverage: [parity_all]
+    tests: [axi5_parity_all_test, axi5_all_ext_test]
+    negative: axi5_fault_parity_ar_test
+  - id: A52
+    title: Odd_Parity_Byte_All R payload check signals (other than RDATACHK, A31) are correct while RVALID is high
+    spec_ref: A16.2.3, Table A16.4
+    assertion: [fail:52]
+    coverage: [parity_all]
+    tests: [axi5_parity_all_test, axi5_all_ext_test]
+    negative: axi5_fault_parity_r_test
+
 features:
   - id: F1
     title: FIXED, INCR (1 to 256 beats) and WRAP bursts, narrow and full width
@@ -365,3 +503,26 @@ features:
   - id: F17
     title: Every AXI5 check fires on a fault in the slave (assertion and UVM checker both)
     tests: [axi5_fault_bloop_test, axi5_fault_rloop_test, axi5_fault_bidunq_test, axi5_fault_ridunq_test, axi5_fault_rdatachk_test, axi5_fault_trace_test, axi5_fault_atomic_r_short_test]
+  - id: F18
+    title: RME (AxNSE), MEC, NSAID, PBHA, SUBSYSID and MPAM attributes, legal for the address space
+    coverage: [pas, mecid, nsaid, pbha, subsysid, mpam]
+    tests: [axi5_ext_attrs_test, axi5_all_ext_test]
+  - id: F19
+    title: Untranslated transactions v1 (ATST signal), v2 (flows, 3-bit responses) and v4 (translated and untranslated mixed)
+    coverage: [mmu, secsid, ssidv, flow]
+    tests: [axi5_untranslated_v1_test, axi5_untranslated_v2_test, axi5_untranslated_v4_test]
+  - id: F20
+    title: TRANSFAULT from the slave for PRI-flow requests; the scoreboard treats it as an error
+    coverage: [transfault]
+    tests: [axi5_untranslated_v2_test, axi5_untranslated_v4_test, axi5_all_ext_test]
+  - id: F21
+    title: Busy indicator and QoS accept, with a master that holds requests below the acceptance level
+    coverage: [busy, qos_accept]
+    tests: [axi5_busy_qos_test, axi5_all_ext_test]
+  - id: F22
+    title: Parity on every signal (Odd_Parity_Byte_All) with every feature on
+    coverage: [parity_all]
+    tests: [axi5_parity_all_test, axi5_all_ext_test]
+  - id: F23
+    title: Every extension and parity check fires on a fault (assertion and UVM checker both)
+    tests: [axi5_fault_transfault_test, axi5_fault_transfault_partial_test, axi5_fault_busy_test, axi5_fault_qos_accept_test, axi5_fault_parity_ctl_test, axi5_fault_parity_aw_test, axi5_fault_parity_w_test, axi5_fault_parity_b_test, axi5_fault_parity_ar_test, axi5_fault_parity_r_test]

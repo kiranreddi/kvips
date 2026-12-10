@@ -297,6 +297,27 @@ class axi5_monitor #(
     if (cfg.poison) kcov.add_bins("poison", '{"write_clean", "write_poisoned", "read_clean", "read_poisoned"});
     if (cfg.trace_signals) kcov.add_bins("trace", '{"write", "read"});
     if ((cfg.loop_w_width != 0) || (cfg.loop_r_width != 0)) kcov.add_bins("loop", '{"write_nonzero", "read_nonzero"});
+    // Root is unreachable on a v1/v2 link: every request there is untranslated,
+    // and no untranslated request may target Root (Table A13.14).
+    if (cfg.rme_support)
+      kcov.add_bins("pas", (cfg.untranslated inside {1, 2}) ? '{"secure", "non_secure", "realm"}
+                                                           : '{"secure", "non_secure", "root", "realm"});
+    if (cfg.mec_support) kcov.add_bins("mecid", '{"zero", "realm_nonzero"});
+    if (cfg.nsaid_support) kcov.add_bins("nsaid", '{"zero", "ns_nonzero"});
+    if (cfg.pbha_support) kcov.add_bins("pbha", '{"zero", "nonzero"});
+    if (cfg.subsysid_width != 0) kcov.add_bins("subsysid", '{"zero", "nonzero", "max"});
+    if (cfg.mpam_support != 0) kcov.add_bins("mpam", '{"partid_zero", "partid_nonzero", "pmg_0", "pmg_1"});
+    if (cfg.untranslated != 0) begin
+      if (cfg.untranslated >= 3) kcov.add_bins("mmu", '{"translated", "untranslated"});
+      kcov.add_bins("secsid", cfg.rme_support ? '{"non_secure", "secure", "realm"} : '{"non_secure", "secure"});
+      if (cfg.ssid_width != 0) kcov.add_bins("ssidv", '{"no", "yes"});
+      if (cfg.mmuflow_present && (cfg.untranslated == 1)) kcov.add_bins("flow", '{"stall", "atst"});
+      if (cfg.mmuflow_present && (cfg.untranslated >= 2)) kcov.add_bins("flow", '{"stall", "atst", "nostall", "pri"});
+      if (cfg.mmuflow_present && (cfg.untranslated >= 2)) kcov.add_bins("transfault", '{"write", "read"});
+    end
+    if (cfg.busy_support) kcov.add_bins("busy", '{"b_0", "b_1", "b_2", "b_3", "r_0", "r_1", "r_2", "r_3"});
+    if (cfg.qos_accept) kcov.add_bins("qos_accept", '{"aw_at_or_above", "aw_below", "ar_at_or_above", "ar_below"});
+    if (cfg.parity_all) kcov.add_bins("parity_all", '{"write", "read"});
   endfunction
 
   function void sample_axi5_kcov(item_t t);
@@ -334,6 +355,60 @@ class axi5_monitor #(
     if (cfg.trace_signals && t.trace) kcov.hit("trace", t.is_write ? "write" : "read");
     if (((cfg.loop_w_width != 0) || (cfg.loop_r_width != 0)) && (t.loop != '0))
       kcov.hit("loop", t.is_write ? "write_nonzero" : "read_nonzero");
+    sample_ext_kcov(t);
+    if (cfg.parity_all) kcov.hit("parity_all", t.is_write ? "write" : "read");
+  endfunction
+
+  // Coverage of the AXI5 extension attributes of one request.
+  function void sample_ext_kcov(item_t t);
+    axi5_pas_e pas;
+    axi5_req_ext_t e;
+    int unsigned mw;
+    bit err;
+    e = t.ext;
+    pas = axi5_pas(t.prot, e.nse);
+    if (cfg.rme_support)
+      case (pas)
+        AXI5_PAS_SECURE: kcov.hit("pas", "secure");
+        AXI5_PAS_NS:     kcov.hit("pas", "non_secure");
+        AXI5_PAS_ROOT:   kcov.hit("pas", "root");
+        default:         kcov.hit("pas", "realm");
+      endcase
+    if (cfg.mec_support) kcov.hit("mecid", (e.mecid == '0) ? "zero" : "realm_nonzero");
+    if (cfg.nsaid_support) kcov.hit("nsaid", (e.nsaid == '0) ? "zero" : "ns_nonzero");
+    if (cfg.pbha_support) kcov.hit("pbha", (e.pbha == '0) ? "zero" : "nonzero");
+    if (cfg.subsysid_width != 0)
+      kcov.hit("subsysid", (e.subsysid == '0) ? "zero" :
+                           ((e.subsysid == 8'((1 << cfg.subsysid_width) - 1)) ? "max" : "nonzero"));
+    if (cfg.mpam_support != 0) begin
+      // PARTID sits above MPAM_NS (1 bit) or MPAM_SP (2 bits); PMG is the top bit.
+      mw = cfg.mpam_width();
+      kcov.hit("mpam", ((e.mpam >> (cfg.rme_support ? 2 : 1)) & 15'((1 << cfg.mpam_support) - 1)) == '0 ?
+                       "partid_zero" : "partid_nonzero");
+      kcov.hit("mpam", e.mpam[mw-1] ? "pmg_1" : "pmg_0");
+    end
+    err = 1'b0;
+    if (t.is_write) err = (t.bresp == AXI5_RESP_TRANSFAULT);
+    else foreach (t.rresp[i]) if (t.rresp[i] == AXI5_RESP_TRANSFAULT) err = 1'b1;
+    if (cfg.untranslated != 0) begin
+      if (cfg.untranslated >= 3) kcov.hit("mmu", e.mmuvalid ? "untranslated" : "translated");
+      if (cfg.req_untranslated(e)) begin
+        case (e.mmusecsid)
+          AXI5_SECSID_NS:     kcov.hit("secsid", "non_secure");
+          AXI5_SECSID_SECURE: kcov.hit("secsid", "secure");
+          AXI5_SECSID_REALM:  if (cfg.rme_support) kcov.hit("secsid", "realm");
+          default: ;
+        endcase
+        if (cfg.ssid_width != 0) kcov.hit("ssidv", e.mmussidv ? "yes" : "no");
+        if (cfg.mmuflow_present && (cfg.untranslated == 1)) kcov.hit("flow", e.mmuatst ? "atst" : "stall");
+        if (cfg.mmuflow_present && (cfg.untranslated >= 2)) begin
+          string fl[4];
+          fl = '{"stall", "atst", "nostall", "pri"};
+          kcov.hit("flow", fl[e.mmuflow]);
+          if (err) kcov.hit("transfault", t.is_write ? "write" : "read");
+        end
+      end
+    end
   endfunction
 
   // Hand a completed transaction to coverage, recording, callbacks and the port.
@@ -356,8 +431,10 @@ class axi5_monitor #(
     kcov.hit("size", size_bin(int'(t.size)));
     kcov.hit("len", len_bin(int'(t.len)));
     kcov.hit("lock", t.lock ? "exclusive" : "normal");
-    kcov.hit("resp", resp_bin(r));
-    kcov.hit_cross("dir_x_resp", d, resp_bin(r));
+    if (r inside {AXI5_RESP_OKAY, AXI5_RESP_EXOKAY, AXI5_RESP_SLVERR, AXI5_RESP_DECERR}) begin
+      kcov.hit("resp", resp_bin(r));
+      kcov.hit_cross("dir_x_resp", d, resp_bin(r));
+    end
     kcov.hit_cross("burst_x_size", burst_bin(t.burst), size_bin(int'(t.size)));
     if (is_write && (t.strb.size() != 0) && ($countones(t.strb[0]) != 0))
       kcov.hit("wstrb", kvips_cov_pkg::kvips_cov_strb_bin($countones(t.strb[0]), STRB_W));
@@ -541,6 +618,9 @@ class axi5_monitor #(
         tmp.idunq = `AXI5_MON_CB.awidunq;
         tmp.trace = `AXI5_MON_CB.awtrace;
         tmp.loop  = `AXI5_MON_CB.awloop;
+        tmp.ext   = axi5_req_ext_t'(`AXI5_MON_CB.aw_ext);
+        if (cfg.coverage_enable && cfg.qos_accept)
+          kcov.hit("qos_accept", (`AXI5_MON_CB.awqos >= `AXI5_MON_CB.vawqosaccept) ? "aw_at_or_above" : "aw_below");
         tmp.allocate_payload();
         aw_q.push_back(tmp);
         if (tmp.num_r_beats() != 0) begin
@@ -583,6 +663,10 @@ class axi5_monitor #(
         end
       end
 
+      if (`AXI5_MON_CB.bvalid && `AXI5_MON_CB.bready && cfg.coverage_enable && cfg.busy_support)
+        kcov.hit("busy", $sformatf("b_%0d", `AXI5_MON_CB.bbusy));
+      if (`AXI5_MON_CB.rvalid && `AXI5_MON_CB.rready && cfg.coverage_enable && cfg.busy_support)
+        kcov.hit("busy", $sformatf("r_%0d", `AXI5_MON_CB.rbusy));
       if (`AXI5_MON_CB.bvalid && `AXI5_MON_CB.bready) begin
         logic [ID_W-1:0] bid;
         item_t trb;
@@ -610,6 +694,7 @@ class axi5_monitor #(
           trb.resp_idunq = `AXI5_MON_CB.bidunq;
           trb.resp_trace = `AXI5_MON_CB.btrace;
           trb.resp_loop  = `AXI5_MON_CB.bloop;
+          trb.resp_busy  = `AXI5_MON_CB.bbusy;
 `ifndef VERILATOR
           if (cfg.coverage_enable) begin
             spop = (trb.strb.size() != 0) ? $countones(trb.strb[0]) : STRB_W;
@@ -665,6 +750,9 @@ class axi5_monitor #(
         st.tr.idunq = `AXI5_MON_CB.aridunq;
         st.tr.trace = `AXI5_MON_CB.artrace;
         st.tr.loop  = `AXI5_MON_CB.arloop;
+        st.tr.ext   = axi5_req_ext_t'(`AXI5_MON_CB.ar_ext);
+        if (cfg.coverage_enable && cfg.qos_accept)
+          kcov.hit("qos_accept", (`AXI5_MON_CB.arqos >= `AXI5_MON_CB.varqosaccept) ? "ar_at_or_above" : "ar_below");
         st.tr.allocate_payload();
         st.beat_idx = 0;
         st.beats    = st.tr.num_beats();
@@ -696,6 +784,7 @@ class axi5_monitor #(
           ast.tr.resp_idunq = `AXI5_MON_CB.ridunq;
           ast.tr.resp_trace = `AXI5_MON_CB.rtrace;
           ast.tr.resp_loop  = `AXI5_MON_CB.rloop;
+          ast.tr.resp_busy  = `AXI5_MON_CB.rbusy;
           if (`AXI5_MON_CB.rlast) begin
             sum_r_last_hs++;
             ast.r_done = 1'b1;
@@ -719,6 +808,7 @@ class axi5_monitor #(
           st.tr.resp_idunq = `AXI5_MON_CB.ridunq;
           st.tr.resp_trace = `AXI5_MON_CB.rtrace;
           st.tr.resp_loop  = `AXI5_MON_CB.rloop;
+          st.tr.resp_busy  = `AXI5_MON_CB.rbusy;
           st.beat_idx++;
           rd_q[rid][0] = st;
 

@@ -214,8 +214,8 @@ class axi5_scoreboard #(
     offs  = a0 - base;
     n     = (k == AXI5_ATOMIC_COMPARE) ? (total >> 1) : total;
     sum_atomics++;
-    err = (t.bresp inside {AXI5_RESP_SLVERR, AXI5_RESP_DECERR});
-    foreach (t.atomic_rresp[i]) if (t.atomic_rresp[i] inside {AXI5_RESP_SLVERR, AXI5_RESP_DECERR}) err = 1'b1;
+    err = axi5_resp_is_error(t.bresp);
+    foreach (t.atomic_rresp[i]) if (axi5_resp_is_error(t.atomic_rresp[i])) err = 1'b1;
     if (err) begin
       sum_wr_err_txns++;
       return;
@@ -337,7 +337,7 @@ class axi5_scoreboard #(
       // Do not model memory updates for transactions that did not complete
       // successfully (error response), or for failed exclusive writes (LOCK=1
       // but BRESP != EXOKAY in our slave model).
-      if ((t.bresp == AXI5_RESP_SLVERR) || (t.bresp == AXI5_RESP_DECERR)) begin
+      if (axi5_resp_is_error(t.bresp)) begin
         sum_wr_err_txns++;
         return;
       end
@@ -367,7 +367,7 @@ class axi5_scoreboard #(
         longint unsigned base;
         logic [DATA_W-1:0] exp;
 
-        if ((t.rresp.size() == beats) && ((t.rresp[i] == AXI5_RESP_SLVERR) || (t.rresp[i] == AXI5_RESP_DECERR))) begin
+        if ((t.rresp.size() == beats) && axi5_resp_is_error(t.rresp[i])) begin
           continue;
         end
 

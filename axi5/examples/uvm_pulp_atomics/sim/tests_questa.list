@@ -1,0 +1,4 @@
+axi5_pulp_atomics_sweep_test
+axi5_pulp_atomics_random_test
+axi5_pulp_atomics_mixed_test
+axi5_pulp_atomics_pipelined_test

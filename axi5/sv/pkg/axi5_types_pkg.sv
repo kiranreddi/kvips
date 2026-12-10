@@ -15,12 +15,78 @@ package axi5_types_pkg;
     AXI5_BURST_WRAP  = 2'b10
   } axi5_burst_e;
 
-  typedef enum logic [1:0] {
-    AXI5_RESP_OKAY   = 2'b00,
-    AXI5_RESP_EXOKAY = 2'b01,
-    AXI5_RESP_SLVERR = 2'b10,
-    AXI5_RESP_DECERR = 2'b11
+  // BRESP and RRESP are 3 bits here (A3.3).  A link with BRESP_WIDTH or
+  // RRESP_WIDTH 2 keeps the top bit low.  Codes 4, 6 and 7 mean different
+  // things on B and R (Tables A3.28 and A3.31); KVIPS uses none of them and the
+  // assertions reject them, so they get neutral names.
+  typedef enum logic [2:0] {
+    AXI5_RESP_OKAY       = 3'b000,
+    AXI5_RESP_EXOKAY     = 3'b001,
+    AXI5_RESP_SLVERR     = 3'b010,
+    AXI5_RESP_DECERR     = 3'b011,
+    AXI5_RESP_CODE4      = 3'b100,   // B: DEFER        R: PREFETCHED
+    AXI5_RESP_TRANSFAULT = 3'b101,   // translation fault, PRI flow only (A13.6.4)
+    AXI5_RESP_CODE6      = 3'b110,   // B: reserved     R: OKAYDIRTY
+    AXI5_RESP_CODE7      = 3'b111    // B: UNSUPPORTED  R: reserved
   } axi5_resp_e;
+
+  // A response that leaves memory untouched and read data invalid.
+  function automatic bit axi5_resp_is_error(input axi5_resp_e r);
+    return (r inside {AXI5_RESP_SLVERR, AXI5_RESP_DECERR, AXI5_RESP_TRANSFAULT});
+  endfunction
+
+  // Request attributes added by the AXI5 extensions KVIPS supports.  The
+  // interface carries each as its own signal (AWNSE, AWMMUSID, ...); this is
+  // the same set packed in the order of axi5_if's aw_ext and ar_ext.
+  //   nse        AxNSE, Realm Management Extension (A4.5.4)
+  //   mmu*       untranslated transactions (A13): MMUVALID, SECSID, SID,
+  //              SSIDV, SSID, ATST, FLOW
+  //   pbha       AxPBHA (A10.2)
+  //   mecid      AxMECID, Memory Encryption Contexts (A4.6)
+  //   nsaid      AxNSAID (A10.1)
+  //   subsysid   AxSUBSYSID (A10.3)
+  //   mpam       AxMPAM (A12.1)
+  typedef struct packed {
+    logic        nse;
+    logic        mmuvalid;
+    logic [1:0]  mmusecsid;
+    logic [31:0] mmusid;
+    logic        mmussidv;
+    logic [19:0] mmussid;
+    logic        mmuatst;
+    logic [1:0]  mmuflow;
+    logic [3:0]  pbha;
+    logic [15:0] mecid;
+    logic [3:0]  nsaid;
+    logic [7:0]  subsysid;
+    logic [14:0] mpam;
+  } axi5_req_ext_t;
+
+  localparam int AXI5_SID_MAX      = 32;   // SID_WIDTH 0..32
+  localparam int AXI5_SSID_MAX     = 20;   // SSID_WIDTH 0..20
+  localparam int AXI5_SUBSYSID_MAX = 8;    // SUBSYSID_WIDTH 0..8
+  localparam int AXI5_MPAM_MAX     = 15;   // MPAM_WIDTH 11, 12, 14 or 15
+
+  // AxMMUSECSID (Table A13.4) and AxMMUFLOW (Table A13.13) encodings.
+  localparam logic [1:0] AXI5_SECSID_NS     = 2'b00;
+  localparam logic [1:0] AXI5_SECSID_SECURE = 2'b01;
+  localparam logic [1:0] AXI5_SECSID_REALM  = 2'b10;
+  localparam logic [1:0] AXI5_FLOW_STALL    = 2'b00;
+  localparam logic [1:0] AXI5_FLOW_ATST     = 2'b01;
+  localparam logic [1:0] AXI5_FLOW_NOSTALL  = 2'b10;
+  localparam logic [1:0] AXI5_FLOW_PRI      = 2'b11;
+
+  // Physical address space from AxPROT[1] and AxNSE (Table A4.7).
+  typedef enum logic [1:0] {
+    AXI5_PAS_SECURE = 2'b00,
+    AXI5_PAS_NS     = 2'b01,
+    AXI5_PAS_ROOT   = 2'b10,
+    AXI5_PAS_REALM  = 2'b11
+  } axi5_pas_e;
+
+  function automatic axi5_pas_e axi5_pas(input logic [2:0] prot, input logic nse);
+    return axi5_pas_e'({nse, prot[1]});
+  endfunction
 
   // Policy for bytes that have not yet been written in the built-in slave
   // memory.  The default preserves the historical KVIPS behavior (zeros).
@@ -264,6 +330,20 @@ package axi5_types_pkg;
 
   // Odd parity for one byte (A16.2.3): the check bit makes the count of ones
   // in {check, byte} odd.
+  // Odd parity for Check_Type = Odd_Parity_Byte_All (A16.2.3).  A value is
+  // zero-extended, which does not change its parity.
+  //   axi5_par1: one check bit over the whole value.
+  //   axi5_par8: one check bit per byte, bit n over bits [8n+7:8n].
+  function automatic logic axi5_par1(input logic [255:0] v);
+    return ~(^v);
+  endfunction
+
+  function automatic logic [31:0] axi5_par8(input logic [255:0] v);
+    logic [31:0] p;
+    for (int n = 0; n < 32; n++) p[n] = ~(^v[8*n +: 8]);
+    return p;
+  endfunction
+
   function automatic logic axi5_odd_parity8(input logic [7:0] b);
     return ~(^b);
   endfunction
